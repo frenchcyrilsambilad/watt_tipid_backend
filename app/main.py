@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routers import auth, energy, dashboard, user_settings, agent, saving_tips, contact
 from app.database.redis import redis_client
 from app.middleware.rate_limit import RateLimitMiddleware
-from app.core.config import ENV
+from app.core.config import CORS_ORIGINS, ENV
 from app.core.logging_config import setup_logging
 from app.middleware.logging_middleware import LoggingContextMiddleware
 
@@ -60,10 +60,7 @@ app.add_middleware(RateLimitMiddleware)
 app.add_middleware(LoggingContextMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "https://watt-tipid.vercel.app",
-    ],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
