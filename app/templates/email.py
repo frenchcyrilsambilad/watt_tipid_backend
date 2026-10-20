@@ -275,7 +275,7 @@ def get_contact_form_template(
             <div class="message-box">{message}</div>
 
             <div class="footer">
-                &copy; 2025 WattTipid · Sent to paulcorsino.work@gmail.com
+                &copy; 2026 WattTipid · Capstone Project
             </div>
         </div>
     </body>
