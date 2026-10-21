@@ -32,6 +32,28 @@ logger = logging.getLogger(__name__)
 AccountStatus = Literal["active", "suspended"]
 
 
+def to_admin_user_response(user: UserInDB) -> AdminUserResponse:
+    """An account as shown to admins, without credentials"""
+    sign_in_methods: List[Literal["password", "google"]] = []
+    if user.password:
+        sign_in_methods.append("password")
+    if user.google_id:
+        sign_in_methods.append("google")
+
+    return AdminUserResponse(
+        id=user.id,
+        email=user.email,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        barangay_city=user.barangay_city,
+        role=user.role,
+        is_active=user.is_active,
+        sign_in_methods=sign_in_methods,
+        email_verified_at=user.email_verified_at,
+        created_at=user.created_at,
+    )
+
+
 class AdminUserService:
     """Coordinates admin-only account listing, creation, edits, suspension and deletion"""
 
@@ -53,24 +75,7 @@ class AdminUserService:
 
     @staticmethod
     def _to_response(user: UserInDB) -> AdminUserResponse:
-        sign_in_methods: List[Literal["password", "google"]] = []
-        if user.password:
-            sign_in_methods.append("password")
-        if user.google_id:
-            sign_in_methods.append("google")
-
-        return AdminUserResponse(
-            id=user.id,
-            email=user.email,
-            first_name=user.first_name,
-            last_name=user.last_name,
-            barangay_city=user.barangay_city,
-            role=user.role,
-            is_active=user.is_active,
-            sign_in_methods=sign_in_methods,
-            email_verified_at=user.email_verified_at,
-            created_at=user.created_at,
-        )
+        return to_admin_user_response(user)
 
     def _get_or_404(self, user_id: str) -> UserInDB:
         user = self.user_repo.get_by_id(user_id)

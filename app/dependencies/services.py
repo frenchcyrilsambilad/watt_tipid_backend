@@ -11,6 +11,8 @@ from app.dependencies.repositories import (
     get_saving_tip_repository,
     get_saving_tip_session_repository,
     get_content_item_repository,
+    get_appliance_preset_repository,
+    get_electricity_rate_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -19,6 +21,8 @@ from app.repositories.monthly_energy import MonthlyEnergyRepository
 from app.repositories.saving_tip import SavingTipRepository
 from app.repositories.saving_tip_session import SavingTipSessionRepository
 from app.repositories.content_item import ContentItemRepository
+from app.repositories.appliance_preset import AppliancePresetRepository
+from app.repositories.electricity_rate import ElectricityRateRepository
 
 from app.services.auth_service import AuthService
 from app.services.appliance_service import ApplianceService
@@ -30,6 +34,8 @@ from app.services.agent_service import AgentService
 from app.services.saving_tip_service import SavingTipService
 from app.services.admin_user_service import AdminUserService
 from app.services.content_service import ContentService
+from app.services.reference_data_service import ReferenceDataService
+from app.services.admin_household_service import AdminHouseholdService
 from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -139,3 +145,23 @@ def get_content_service(
 ) -> ContentService:
     """Dependency provider for ContentService"""
     return ContentService(content_repo)
+
+
+def get_reference_data_service(
+    preset_repo: AppliancePresetRepository = Depends(get_appliance_preset_repository),
+    rate_repo: ElectricityRateRepository = Depends(get_electricity_rate_repository),
+) -> ReferenceDataService:
+    """Dependency provider for ReferenceDataService"""
+    return ReferenceDataService(preset_repo, rate_repo)
+
+
+def get_admin_household_service(
+    user_repo: UserRepository = Depends(get_user_repository),
+    energy_repo: MonthlyEnergyRepository = Depends(get_monthly_energy_repository),
+    appliance_service: ApplianceService = Depends(get_appliance_service),
+    dashboard_service: DashboardService = Depends(get_dashboard_service),
+) -> AdminHouseholdService:
+    """Dependency provider for AdminHouseholdService"""
+    return AdminHouseholdService(
+        user_repo, energy_repo, appliance_service, dashboard_service
+    )

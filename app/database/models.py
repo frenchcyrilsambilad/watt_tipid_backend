@@ -313,3 +313,51 @@ class ContentItemInDB(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc),
         description="UTC update time",
     )
+
+
+class AppliancePresetInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the appliance_presets collection"""
+
+    id: str = Field(..., description="Unique preset UUIDv4 string")
+    name: str = Field(..., description="Common appliance name, e.g. Inverter aircon 1HP")
+    category: str = Field(..., description="Appliance category")
+    wattage_watts: float = Field(..., description="Typical power rating in watts")
+    daily_usage_hours: float = Field(..., description="Typical run hours per day")
+    is_active: bool = Field(
+        default=True, description="Whether households can pick this preset"
+    )
+    created_by: str = Field(..., description="Admin user UUIDv4 string")
+    updated_by: str = Field(..., description="Admin user UUIDv4 string")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description=CREATED_AT_DESC,
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="UTC update time",
+    )
+
+
+class ElectricityRateInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the electricity_rates collection.
+
+    A rate applies from effective_from until the provider's next rate starts.
+    Records are kept as history once they take effect.
+    """
+
+    id: str = Field(..., description="Unique rate record UUIDv4 string")
+    provider: str = Field(..., description="Distribution utility, e.g. VECO")
+    rate_php_per_kwh: float = Field(..., description="Rate in PHP per kWh")
+    unit: str = Field(default="PHP/kWh", description="Unit of the rate")
+    effective_from: str = Field(..., description="First day the rate applies (YYYY-MM-DD)")
+    notes: str = Field(default="", description="Source or remarks, e.g. VECO advisory")
+    created_by: str = Field(..., description="Admin user UUIDv4 string")
+    updated_by: str = Field(..., description="Admin user UUIDv4 string")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description=CREATED_AT_DESC,
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="UTC update time",
+    )

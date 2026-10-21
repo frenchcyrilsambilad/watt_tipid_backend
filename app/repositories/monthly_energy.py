@@ -32,6 +32,10 @@ class MonthlyEnergyRepository:
                 trends.append(t)
         return trends
 
+    def get_trend(self, user_id: str, month: str) -> Optional[MonthlyEnergyInDB]:
+        """Fetch one monthly energy record for a user"""
+        return self._to_model(self.collection.find_one({"user_id": user_id, "month": month}))
+
     def upsert_trend(
         self,
         user_id: str,

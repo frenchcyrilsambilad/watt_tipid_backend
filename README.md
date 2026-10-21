@@ -172,6 +172,15 @@ watt_tipid_backend/
 | `POST` | `/admin/content` | Creates a tip, FAQ or announcement (draft by default) | Admin |
 | `PUT` | `/admin/content/{id}` | Edits content, including publishing or unpublishing | Admin |
 | `DELETE` | `/admin/content/{id}` | Permanently deletes a content item | Admin |
+| `GET` | `/reference/appliance-presets` | Active common appliances for the add-appliance form | Cookie Auth |
+| `GET` | `/reference/rates/current` | Each provider's rate in effect today | Cookie Auth |
+| `GET` / `POST` | `/admin/reference/appliance-presets` | Lists or adds common appliances | Admin |
+| `PUT` / `DELETE` | `/admin/reference/appliance-presets/{id}` | Edits, hides or deletes a common appliance | Admin |
+| `GET` / `POST` | `/admin/reference/rates` | Lists rate history (with effective periods) or adds a rate | Admin |
+| `PUT` / `DELETE` | `/admin/reference/rates/{id}` | Edits or deletes an upcoming rate (notes only once in effect) | Admin |
+| `GET` | `/admin/users/{id}/household` | A household's appliances and bill history | Admin |
+| `PUT` / `DELETE` | `/admin/users/{id}/appliances/{appliance_id}` | Corrects or removes one of the household's appliances | Admin |
+| `PUT` / `DELETE` | `/admin/users/{id}/monthly-energy/{YYYY-MM}` | Corrects or deletes an existing month of bill history | Admin |
 
 ### Admin-Managed Content
 
@@ -182,6 +191,12 @@ The `content_items` collection holds three kinds of content that admins write an
 - **Announcements** (`announcement`): banners at the top of household pages, with an `info`, `success` or `warning` style and an optional `starts_at` / `ends_at` window.
 
 New items are drafts until `is_published` is true, and `sort_order` controls display order (lowest first). `/content/{type}` is public and only ever returns published items, so drafts and scheduled announcements stay hidden.
+
+### Reference Data & Household Maintenance
+
+- **Common appliances** (`appliance_presets`): typical wattage and daily hours that households can pick when adding an appliance. Hiding a preset (`is_active: false`) removes it from the picker; appliances households already added are copies and never change.
+- **Electricity rates** (`electricity_rates`): one record per provider per start date (`effective_from`, `YYYY-MM-DD`), always in `PHP/kWh`. A rate applies until the provider's next rate starts, and its status (`upcoming`, `current`, `past`) uses the Philippine calendar date. Once a rate takes effect it is kept as history: only its notes can change and it can't be deleted. Households can apply a current rate to their own settings.
+- **Household data**: admins correct a household's appliances and bill history through the same services households use, scoped to that household's ID, so records can't move to another household or month. Correcting a month keeps the rate it was saved with.
 
 ### Roles & Admin Access
 
