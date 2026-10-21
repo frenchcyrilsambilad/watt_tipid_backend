@@ -262,3 +262,54 @@ class SavingTipInDB(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc),
         description="UTC update time",
     )
+
+
+class ContentType(str, Enum):
+    """Enum representing the kind of admin-managed content."""
+
+    TIP = "tip"
+    FAQ = "faq"
+    ANNOUNCEMENT = "announcement"
+
+
+class AnnouncementTone(str, Enum):
+    """Enum representing how prominently an announcement banner is styled."""
+
+    INFO = "info"
+    SUCCESS = "success"
+    WARNING = "warning"
+
+
+class ContentItemInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the content_items collection"""
+
+    id: str = Field(..., description="Unique content item UUIDv4 string")
+    type: ContentType = Field(..., description="tip, faq or announcement")
+    title: str = Field(..., description="Tip title, FAQ question or announcement title")
+    body: str = Field(..., description="Tip text, FAQ answer or announcement message")
+    category: Optional[str] = Field(
+        default=None, description="Appliance category a tip relates to (tips only)"
+    )
+    tone: Optional[AnnouncementTone] = Field(
+        default=None, description="Banner style (announcements only)"
+    )
+    is_published: bool = Field(
+        default=False, description="Whether households can see this item"
+    )
+    sort_order: int = Field(default=0, description="Lower numbers are shown first")
+    starts_at: Optional[datetime] = Field(
+        default=None, description="UTC time an announcement starts showing"
+    )
+    ends_at: Optional[datetime] = Field(
+        default=None, description="UTC time an announcement stops showing"
+    )
+    created_by: str = Field(..., description="Admin user UUIDv4 string")
+    updated_by: str = Field(..., description="Admin user UUIDv4 string")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description=CREATED_AT_DESC,
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="UTC update time",
+    )

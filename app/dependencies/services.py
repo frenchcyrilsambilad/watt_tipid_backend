@@ -10,6 +10,7 @@ from app.dependencies.repositories import (
     get_monthly_energy_repository,
     get_saving_tip_repository,
     get_saving_tip_session_repository,
+    get_content_item_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -17,6 +18,7 @@ from app.repositories.appliance import ApplianceRepository
 from app.repositories.monthly_energy import MonthlyEnergyRepository
 from app.repositories.saving_tip import SavingTipRepository
 from app.repositories.saving_tip_session import SavingTipSessionRepository
+from app.repositories.content_item import ContentItemRepository
 
 from app.services.auth_service import AuthService
 from app.services.appliance_service import ApplianceService
@@ -27,6 +29,7 @@ from app.services.web_search_service import WebSearchService
 from app.services.agent_service import AgentService
 from app.services.saving_tip_service import SavingTipService
 from app.services.admin_user_service import AdminUserService
+from app.services.content_service import ContentService
 from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -129,3 +132,10 @@ def get_admin_user_service(
     return AdminUserService(
         user_repo, token_repo, appliance_repo, energy_repo, tip_repo, session_repo
     )
+
+
+def get_content_service(
+    content_repo: ContentItemRepository = Depends(get_content_item_repository),
+) -> ContentService:
+    """Dependency provider for ContentService"""
+    return ContentService(content_repo)

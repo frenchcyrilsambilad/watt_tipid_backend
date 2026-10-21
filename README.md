@@ -166,6 +166,22 @@ watt_tipid_backend/
 | `PUT` | `/admin/users/{id}` | Edits account details or role | Admin |
 | `PUT` | `/admin/users/{id}/status` | Suspends (signs out everywhere) or reactivates an account | Admin |
 | `DELETE` | `/admin/users/{id}` | Permanently deletes an account and its household records | Admin |
+| `GET` | `/content/{type}` | Published `tip`, `faq` or active `announcement` items | None |
+| `GET` | `/admin/content/summary` | Total and published counts per content type | Admin |
+| `GET` | `/admin/content` | Lists content, including drafts (optional `type` filter) | Admin |
+| `POST` | `/admin/content` | Creates a tip, FAQ or announcement (draft by default) | Admin |
+| `PUT` | `/admin/content/{id}` | Edits content, including publishing or unpublishing | Admin |
+| `DELETE` | `/admin/content/{id}` | Permanently deletes a content item | Admin |
+
+### Admin-Managed Content
+
+The `content_items` collection holds three kinds of content that admins write and households read:
+
+- **Tips** (`tip`): general energy-saving habits, optionally tagged with an appliance category. Shown on the Savings Tips page next to the AI recommendations.
+- **FAQs** (`faq`): fixed question-and-answer pairs. Shown on the landing page and the AI Advisor page, labelled as official answers so they are never mistaken for AI-generated replies.
+- **Announcements** (`announcement`): banners at the top of household pages, with an `info`, `success` or `warning` style and an optional `starts_at` / `ends_at` window.
+
+New items are drafts until `is_published` is true, and `sort_order` controls display order (lowest first). `/content/{type}` is public and only ever returns published items, so drafts and scheduled announcements stay hidden.
 
 ### Roles & Admin Access
 
