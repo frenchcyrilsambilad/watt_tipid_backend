@@ -26,8 +26,10 @@ def verify_password(plain_password: str, hashed_password: str):
 
 def create_access_token(user_id: str):
     """Create an access token"""
-    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    payload = {"sub": user_id, "exp": expire}
+    issued_at = datetime.now(timezone.utc)
+    expire = issued_at + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    # "iat" lets admins invalidate every session issued before a point in time
+    payload = {"sub": user_id, "exp": expire, "iat": issued_at}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 

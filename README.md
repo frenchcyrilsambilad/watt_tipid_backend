@@ -184,6 +184,12 @@ watt_tipid_backend/
 | `GET` | `/admin/reports/options` | Report types and the barangays/cities households are in | Admin |
 | `GET` | `/admin/reports/{type}` | Generates `energy`, `users`, `appliances` or `savings` (`from_month`, `to_month`, `location`) | Admin |
 | `GET` | `/admin/reports/{type}/export` | The same report as a CSV download | Admin |
+| `GET` | `/system/status` | Maintenance, sign-up and AI switches for the household app | None |
+| `GET` / `PUT` | `/admin/system/settings` | Reads or changes system and security settings | Admin |
+| `POST` | `/admin/system/sign-out-everyone` | Ends every session except the acting admin's, immediately | Admin |
+| `GET` | `/admin/system/overview` | Environment, service health, integrations (secrets masked), backup status | Admin |
+| `POST` | `/admin/system/backups` | Records that a database backup was taken | Admin |
+| `GET` | `/admin/system/audit-logs` | Admin actions and security events (`category`, `page`, `page_size`) | Admin |
 
 ### Admin-Managed Content
 
@@ -213,6 +219,23 @@ Four reports cover household accounts only (admins are excluded), filtered by a 
 | `savings` | Per month: households analysed, analyses completed/failed, tips generated, estimated monthly savings | `saving_tip_sessions`, `saving_tips` |
 
 Months follow the Philippine calendar. Totals are computed from the same records as the rows, and the CSV export is written from the same report object, so its headers, rows and totals always match the screen.
+
+### System Settings, Security & Audit Log
+
+Settings live in one `system_settings` document (`id: "global"`), cached in Redis for 60 seconds and cleared on every change. Unknown fields are rejected, so settings can't be used to change roles.
+
+| Setting | Effect |
+|---|---|
+| `registration_open` | When false, `/auth/register` and creating a new account through Google sign-in return 403 |
+| `ai_features_enabled` | When false, `/agents/chat`, `/agents/chat/stream` and `/saving-tips/generate` return 503 |
+| `maintenance_mode`, `maintenance_message` | Households get 503 with the message on every route except `/auth/*`; admins are unaffected |
+| `login_lockout_enabled`, `login_max_attempts` (3–20), `login_lockout_minutes` (1–1440) | Failed sign-ins per email are counted in Redis; reaching the limit returns 429 until the lock expires |
+
+**Sign everyone out** revokes every refresh token except the acting admin's and saves `sessions_revoked_before`. Access tokens now carry `iat`, and any token issued before that time gets 401, so sessions end immediately rather than when the 15-minute access token expires. The acting admin's client refreshes silently.
+
+**Audit log** (`audit_logs`, kept for a year): every admin action across accounts, content, appliances & rates, household data, settings and backups, plus automatic sign-in locks. Summaries are written by the app and never include passwords, codes, tokens or keys.
+
+**Backups**: MongoDB Atlas free clusters (M0) have no automatic backups. Take one with `mongodump`, then record it under System → Status & backups so the team can see when the last one was made.
 
 ### Roles & Admin Access
 

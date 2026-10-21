@@ -18,6 +18,8 @@ saving_tip_sessions_collection: Collection = database["saving_tip_sessions"]
 content_items_collection: Collection = database["content_items"]
 appliance_presets_collection: Collection = database["appliance_presets"]
 electricity_rates_collection: Collection = database["electricity_rates"]
+system_settings_collection: Collection = database["system_settings"]
+audit_logs_collection: Collection = database["audit_logs"]
 
 # Create partial unique index on google_id field for Google-linked accounts
 users_collection.create_index(
@@ -56,3 +58,7 @@ appliance_presets_collection.create_index([("is_active", 1), ("category", 1)])
 electricity_rates_collection.create_index(
     [("provider", 1), ("effective_from", -1)], unique=True
 )
+
+# Audit log entries expire after a year; also serves newest-first listing
+audit_logs_collection.create_index("created_at", expireAfterSeconds=365 * 24 * 60 * 60)
+audit_logs_collection.create_index([("category", 1), ("created_at", -1)])

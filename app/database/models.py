@@ -361,3 +361,55 @@ class ElectricityRateInDB(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc),
         description="UTC update time",
     )
+
+
+class SystemSettingsInDB(BaseModel):
+    """The single settings document in the system_settings collection (id "global")"""
+
+    id: str = Field(default="global", description="Always 'global'")
+    registration_open: bool = Field(default=True, description="Whether new households can sign up")
+    ai_features_enabled: bool = Field(default=True, description="Whether AI chat and AI saving tips run")
+    maintenance_mode: bool = Field(default=False, description="Whether households see a maintenance notice")
+    maintenance_message: str = Field(
+        default="WattTipid is being updated. Please check back soon.",
+        description="Shown to households during maintenance",
+    )
+    login_lockout_enabled: bool = Field(default=True, description="Lock sign-in after repeated failures")
+    login_max_attempts: int = Field(default=5, description="Failed sign-ins before the lock")
+    login_lockout_minutes: int = Field(default=15, description="How long the lock lasts")
+    sessions_revoked_before: Optional[datetime] = Field(
+        default=None, description="Access tokens issued before this UTC time are rejected"
+    )
+    updated_by: Optional[str] = Field(default=None, description="Admin user UUIDv4 string")
+    updated_at: Optional[datetime] = Field(default=None, description="UTC update time")
+
+
+class AuditCategory(str, Enum):
+    """Enum representing the area of an audit log entry."""
+
+    ACCOUNTS = "accounts"
+    CONTENT = "content"
+    REFERENCE = "reference"
+    HOUSEHOLD_DATA = "household_data"
+    SETTINGS = "settings"
+    SECURITY = "security"
+    BACKUP = "backup"
+
+
+class AuditLogInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the audit_logs collection.
+
+    Summaries are written by the app and never contain passwords, tokens or keys.
+    """
+
+    id: str = Field(..., description="Unique log entry UUIDv4 string")
+    category: AuditCategory = Field(..., description="Area of the action")
+    action: str = Field(..., description="Machine-readable action, e.g. user.suspend")
+    summary: str = Field(..., description="Human-readable description")
+    actor_id: Optional[str] = Field(default=None, description="Admin who acted; null for system events")
+    actor_email: Optional[str] = Field(default=None, description="Admin email at the time")
+    target_id: Optional[str] = Field(default=None, description="Affected record id")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description=CREATED_AT_DESC,
+    )

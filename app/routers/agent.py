@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 
 from app.dependencies.auth import get_current_user
+from app.dependencies.system import require_ai_enabled
 from app.dependencies.services import get_agent_service
 from app.schemas.agent import ChatRequest, ChatResponse, StreamErrorEvent
 from app.schemas.auth import User
@@ -21,6 +22,7 @@ router = APIRouter(prefix="/agents", tags=["AI Agent"])
 @router.post(
     "/chat",
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_ai_enabled)],
 )
 async def chat(
     request: ChatRequest,
@@ -59,6 +61,7 @@ async def chat(
 @router.post(
     "/chat/stream",
     response_class=StreamingResponse,
+    dependencies=[Depends(require_ai_enabled)],
 )
 async def chat_stream(
     request: ChatRequest,

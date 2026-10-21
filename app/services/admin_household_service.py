@@ -7,7 +7,8 @@ from typing import Optional
 
 from fastapi import HTTPException, status
 
-from app.database.models import UserInDB
+from app.database.models import AuditCategory, UserInDB
+from app.repositories.audit_log import AuditLogRepository
 from app.repositories.monthly_energy import MonthlyEnergyRepository
 from app.repositories.user import UserRepository
 from app.schemas.admin_household import (
@@ -38,11 +39,13 @@ class AdminHouseholdService:
         energy_repo: MonthlyEnergyRepository,
         appliance_service: ApplianceService,
         dashboard_service: DashboardService,
+        audit_repo: AuditLogRepository,
     ):
         self.user_repo = user_repo
         self.energy_repo = energy_repo
         self.appliance_service = appliance_service
         self.dashboard_service = dashboard_service
+        self.audit = audit_repo
 
     def _get_user_or_404(self, user_id: str) -> UserInDB:
         user = self.user_repo.get_by_id(user_id)
@@ -70,8 +73,12 @@ class AdminHouseholdService:
         self, admin: User, user_id: str, appliance_id: str, data: ApplianceUpdate
     ) -> ApplianceResponse:
         """Correct one of the household's appliances"""
-        self._get_user_or_404(user_id)
+        user = self._get_user_or_404(user_id)
         updated = self.appliance_service.update_appliance(user_id, appliance_id, data)
+        self.audit.record(
+            admin, AuditCategory.HOUSEHOLD_DATA, "household.appliance.update",
+            f"Corrected {user.email}'s appliance \"{updated.name}\"", appliance_id,
+        )
         logger.info(
             "Admin %s updated appliance %s of user %s", admin.id, appliance_id, user_id
         )
@@ -79,8 +86,12 @@ class AdminHouseholdService:
 
     def deactivate_appliance(self, admin: User, user_id: str, appliance_id: str) -> None:
         """Remove an appliance the same way the household would (soft delete)"""
-        self._get_user_or_404(user_id)
+        user = self._get_user_or_404(user_id)
         self.appliance_service.delete_appliance(user_id, appliance_id)
+        self.audit.record(
+            admin, AuditCategory.HOUSEHOLD_DATA, "household.appliance.remove",
+            f"Removed an appliance from {user.email}", appliance_id,
+        )
         logger.info(
             "Admin %s removed appliance %s of user %s", admin.id, appliance_id, user_id
         )
@@ -111,10 +122,18 @@ class AdminHouseholdService:
             rate_php_kwh=rate,
         )
         logger.info("Admin %s corrected %s bill of user %s", admin.id, month, user_id)
+        self.audit.record(
+            admin, AuditCategory.HOUSEHOLD_DATA, "household.bill.update",
+            f"Corrected {user.email}'s {month} bill to {data.kwh:g} kWh", user_id,
+        )
         return MonthlyEnergyRecord(**saved.model_dump())
 
     def delete_month(self, admin: User, user_id: str, month: str) -> None:
         """Delete a month from the household's bill history"""
-        self._get_user_or_404(user_id)
+        user = self._get_user_or_404(user_id)
         self.dashboard_service.delete_monthly_trend(user_id, month)
+        self.audit.record(
+            admin, AuditCategory.HOUSEHOLD_DATA, "household.bill.delete",
+            f"Deleted {user.email}'s {month} bill", user_id,
+        )
         logger.info("Admin %s deleted %s bill of user %s", admin.id, month, user_id)

@@ -29,8 +29,9 @@ from app.core.config import (
     COOKIE_SAMESITE,
 )
 from app.dependencies.auth import get_current_user
-from app.dependencies.services import get_auth_service
+from app.dependencies.services import get_auth_service, get_system_settings_service
 from app.services.auth_service import AuthService
+from app.services.system_settings_service import SystemSettingsService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -49,8 +50,10 @@ async def register(
     data: RegisterRequest,
     background_tasks: BackgroundTasks,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    settings_service: Annotated[SystemSettingsService, Depends(get_system_settings_service)],
 ):
     """Register a new user (initiates email verification flow)"""
+    await settings_service.ensure_registration_open()
     email = await auth_service.register(data, background_tasks)
     return {"message": "Verification code sent", "email": email}
 
@@ -102,9 +105,17 @@ async def login(
     data: LoginRequest,
     response: Response,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    settings_service: Annotated[SystemSettingsService, Depends(get_system_settings_service)],
 ):
     """Authenticate user, store hashed refresh token, and set HttpOnly cookies"""
-    user_res, access_token, raw_refresh_token = auth_service.login(data)
+    await settings_service.check_login_allowed(data.email)
+    try:
+        user_res, access_token, raw_refresh_token = auth_service.login(data)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            await settings_service.record_login_failure(data.email)
+        raise
+    await settings_service.clear_login_failures(data.email)
 
     # Set HttpOnly cookies
     response.set_cookie(
@@ -141,10 +152,12 @@ async def google_login(
     data: GoogleLoginRequest,
     response: Response,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    settings_service: Annotated[SystemSettingsService, Depends(get_system_settings_service)],
 ):
     """Authenticate user with Google OIDC ID token, link/create account, and set HttpOnly cookies"""
+    system_status = await settings_service.get_public_status()
     user_res, access_token, raw_refresh_token = await auth_service.google_login(
-        data.credential
+        data.credential, allow_new_accounts=system_status.registration_open
     )
 
     # Set HttpOnly cookies

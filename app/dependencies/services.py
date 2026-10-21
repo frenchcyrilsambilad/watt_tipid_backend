@@ -14,6 +14,8 @@ from app.dependencies.repositories import (
     get_appliance_preset_repository,
     get_electricity_rate_repository,
     get_report_repository,
+    get_system_settings_repository,
+    get_audit_log_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -25,6 +27,8 @@ from app.repositories.content_item import ContentItemRepository
 from app.repositories.appliance_preset import AppliancePresetRepository
 from app.repositories.electricity_rate import ElectricityRateRepository
 from app.repositories.report import ReportRepository
+from app.repositories.system_settings import SystemSettingsRepository
+from app.repositories.audit_log import AuditLogRepository
 
 from app.services.auth_service import AuthService
 from app.services.appliance_service import ApplianceService
@@ -39,6 +43,7 @@ from app.services.content_service import ContentService
 from app.services.reference_data_service import ReferenceDataService
 from app.services.admin_household_service import AdminHouseholdService
 from app.services.report_service import ReportService
+from app.services.system_settings_service import SystemSettingsService
 from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -136,26 +141,29 @@ def get_admin_user_service(
     energy_repo: MonthlyEnergyRepository = Depends(get_monthly_energy_repository),
     tip_repo: SavingTipRepository = Depends(get_saving_tip_repository),
     session_repo: SavingTipSessionRepository = Depends(get_saving_tip_session_repository),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
 ) -> AdminUserService:
     """Dependency provider for AdminUserService"""
     return AdminUserService(
-        user_repo, token_repo, appliance_repo, energy_repo, tip_repo, session_repo
+        user_repo, token_repo, appliance_repo, energy_repo, tip_repo, session_repo, audit_repo
     )
 
 
 def get_content_service(
     content_repo: ContentItemRepository = Depends(get_content_item_repository),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
 ) -> ContentService:
     """Dependency provider for ContentService"""
-    return ContentService(content_repo)
+    return ContentService(content_repo, audit_repo)
 
 
 def get_reference_data_service(
     preset_repo: AppliancePresetRepository = Depends(get_appliance_preset_repository),
     rate_repo: ElectricityRateRepository = Depends(get_electricity_rate_repository),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
 ) -> ReferenceDataService:
     """Dependency provider for ReferenceDataService"""
-    return ReferenceDataService(preset_repo, rate_repo)
+    return ReferenceDataService(preset_repo, rate_repo, audit_repo)
 
 
 def get_admin_household_service(
@@ -163,10 +171,11 @@ def get_admin_household_service(
     energy_repo: MonthlyEnergyRepository = Depends(get_monthly_energy_repository),
     appliance_service: ApplianceService = Depends(get_appliance_service),
     dashboard_service: DashboardService = Depends(get_dashboard_service),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
 ) -> AdminHouseholdService:
     """Dependency provider for AdminHouseholdService"""
     return AdminHouseholdService(
-        user_repo, energy_repo, appliance_service, dashboard_service
+        user_repo, energy_repo, appliance_service, dashboard_service, audit_repo
     )
 
 
@@ -175,3 +184,12 @@ def get_report_service(
 ) -> ReportService:
     """Dependency provider for ReportService"""
     return ReportService(report_repo)
+
+
+def get_system_settings_service(
+    settings_repo: SystemSettingsRepository = Depends(get_system_settings_repository),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
+    token_repo: RefreshTokenRepository = Depends(get_refresh_token_repository),
+) -> SystemSettingsService:
+    """Dependency provider for SystemSettingsService"""
+    return SystemSettingsService(settings_repo, audit_repo, token_repo)

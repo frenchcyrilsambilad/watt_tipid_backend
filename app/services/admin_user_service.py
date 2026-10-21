@@ -10,7 +10,8 @@ from typing import List, Literal, Optional
 from fastapi import HTTPException, status
 
 from app.core.security import hash_password
-from app.database.models import UserInDB, UserRole
+from app.database.models import AuditCategory, UserInDB, UserRole
+from app.repositories.audit_log import AuditLogRepository
 from app.database.redis import redis_client
 from app.repositories.appliance import ApplianceRepository
 from app.repositories.monthly_energy import MonthlyEnergyRepository
@@ -65,6 +66,7 @@ class AdminUserService:
         energy_repo: MonthlyEnergyRepository,
         tip_repo: SavingTipRepository,
         session_repo: SavingTipSessionRepository,
+        audit_repo: AuditLogRepository,
     ):
         self.user_repo = user_repo
         self.token_repo = token_repo
@@ -72,6 +74,7 @@ class AdminUserService:
         self.energy_repo = energy_repo
         self.tip_repo = tip_repo
         self.session_repo = session_repo
+        self.audit = audit_repo
 
     @staticmethod
     def _to_response(user: UserInDB) -> AdminUserResponse:
@@ -163,6 +166,10 @@ class AdminUserService:
         )
         self.user_repo.create_user(user)
         logger.info("Admin %s created %s account %s", admin.id, user.role.value, user.id)
+        self.audit.record(
+            admin, AuditCategory.ACCOUNTS, "user.create",
+            f"Created {user.role.value} account {user.email}", user.id,
+        )
         return self._to_response(user)
 
     async def update_user(
@@ -197,6 +204,11 @@ class AdminUserService:
                 user_id,
                 ", ".join(sorted(changes)),
             )
+            role_note = f" (role: {changes['role']})" if "role" in changes else ""
+            self.audit.record(
+                admin, AuditCategory.ACCOUNTS, "user.update",
+                f"Edited {user.email}: {', '.join(sorted(changes))}{role_note}", user_id,
+            )
 
         return self._to_response(self._get_or_404(user_id))
 
@@ -219,13 +231,18 @@ class AdminUserService:
                 "reactivated" if is_active else "suspended",
                 user_id,
             )
+            self.audit.record(
+                admin, AuditCategory.ACCOUNTS,
+                "user.reactivate" if is_active else "user.suspend",
+                f"{'Reactivated' if is_active else 'Suspended'} {user.email}", user_id,
+            )
 
         return self._to_response(self._get_or_404(user_id))
 
     async def delete_user(self, admin: User, user_id: str) -> None:
         """Permanently delete an account and all of its household records"""
         self._ensure_not_self(admin, user_id, "delete")
-        self._get_or_404(user_id)
+        user = self._get_or_404(user_id)
 
         self.tip_repo.delete_all_by_user(user_id)
         self.session_repo.delete_all_by_user(user_id)
@@ -235,3 +252,7 @@ class AdminUserService:
         self.user_repo.delete_user(user_id)
         await self._clear_cached_user(user_id)
         logger.info("Admin %s deleted user %s and their records", admin.id, user_id)
+        self.audit.record(
+            admin, AuditCategory.ACCOUNTS, "user.delete",
+            f"Deleted {user.email} and their household records", user_id,
+        )

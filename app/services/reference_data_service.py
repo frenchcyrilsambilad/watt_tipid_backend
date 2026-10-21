@@ -10,7 +10,8 @@ from typing import List
 
 from fastapi import HTTPException, status
 
-from app.database.models import AppliancePresetInDB, ElectricityRateInDB
+from app.database.models import AppliancePresetInDB, AuditCategory, ElectricityRateInDB
+from app.repositories.audit_log import AuditLogRepository
 from app.repositories.appliance_preset import AppliancePresetRepository
 from app.repositories.electricity_rate import ElectricityRateRepository
 from app.schemas.auth import User
@@ -42,9 +43,11 @@ class ReferenceDataService:
         self,
         preset_repo: AppliancePresetRepository,
         rate_repo: ElectricityRateRepository,
+        audit_repo: AuditLogRepository,
     ):
         self.preset_repo = preset_repo
         self.rate_repo = rate_repo
+        self.audit = audit_repo
 
     # --- Appliance presets ----------------------------------------------------
 
@@ -94,13 +97,17 @@ class ReferenceDataService:
         )
         self.preset_repo.create(preset)
         logger.info("Admin %s created appliance preset %s", admin.id, preset.id)
+        self.audit.record(
+            admin, AuditCategory.REFERENCE, "preset.create",
+            f"Added common appliance \"{preset.name}\"", preset.id,
+        )
         return self._preset_response(preset)
 
     def update_preset(
         self, admin: User, preset_id: str, data: AppliancePresetUpdate
     ) -> AppliancePresetResponse:
         """Edit a preset"""
-        self._get_preset_or_404(preset_id)
+        preset = self._get_preset_or_404(preset_id)
         changes = data.model_dump(exclude_unset=True, exclude_none=True)
         if "name" in changes:
             self._ensure_unique_preset_name(changes["name"], exclude_id=preset_id)
@@ -109,12 +116,21 @@ class ReferenceDataService:
             changes["updated_at"] = datetime.now(timezone.utc)
             self.preset_repo.update(preset_id, changes)
             logger.info("Admin %s updated appliance preset %s", admin.id, preset_id)
+            edited = ", ".join(sorted(k for k in changes if not k.startswith("updated_")))
+            self.audit.record(
+                admin, AuditCategory.REFERENCE, "preset.update",
+                f"Edited common appliance \"{preset.name}\": {edited}", preset_id,
+            )
         return self._preset_response(self._get_preset_or_404(preset_id))
 
     def delete_preset(self, admin: User, preset_id: str) -> None:
         """Delete a preset; appliances households already added are unaffected"""
-        self._get_preset_or_404(preset_id)
+        preset = self._get_preset_or_404(preset_id)
         self.preset_repo.delete(preset_id)
+        self.audit.record(
+            admin, AuditCategory.REFERENCE, "preset.delete",
+            f"Deleted common appliance \"{preset.name}\"", preset_id,
+        )
         logger.info("Admin %s deleted appliance preset %s", admin.id, preset_id)
 
     # --- Electricity rates ----------------------------------------------------
@@ -196,6 +212,10 @@ class ReferenceDataService:
         )
         self.rate_repo.create(rate)
         logger.info("Admin %s added %s rate from %s", admin.id, provider, effective_from)
+        self.audit.record(
+            admin, AuditCategory.REFERENCE, "rate.create",
+            f"Added {provider} rate PHP {rate.rate_php_per_kwh}/kWh from {effective_from}", rate.id,
+        )
         return self._rate_response(rate.id)
 
     def update_rate(
@@ -220,6 +240,10 @@ class ReferenceDataService:
             changes["updated_at"] = datetime.now(timezone.utc)
             self.rate_repo.update(rate_id, changes)
             logger.info("Admin %s updated rate %s", admin.id, rate_id)
+            self.audit.record(
+                admin, AuditCategory.REFERENCE, "rate.update",
+                f"Edited {rate.provider} rate from {rate.effective_from}", rate_id,
+            )
         return self._rate_response(rate_id)
 
     def delete_rate(self, admin: User, rate_id: str) -> None:
@@ -231,6 +255,10 @@ class ReferenceDataService:
             )
         self.rate_repo.delete(rate_id)
         logger.info("Admin %s deleted upcoming rate %s", admin.id, rate_id)
+        self.audit.record(
+            admin, AuditCategory.REFERENCE, "rate.delete",
+            f"Withdrew upcoming {rate.provider} rate from {rate.effective_from}", rate_id,
+        )
 
     def _rate_response(self, rate_id: str) -> ElectricityRateResponse:
         """A rate's response, with its period worked out against its neighbours"""

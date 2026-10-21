@@ -12,6 +12,8 @@ from app.database.mongodb import (
     content_items_collection,
     appliance_presets_collection,
     electricity_rates_collection,
+    system_settings_collection,
+    audit_logs_collection,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -23,6 +25,8 @@ from app.repositories.content_item import ContentItemRepository
 from app.repositories.appliance_preset import AppliancePresetRepository
 from app.repositories.electricity_rate import ElectricityRateRepository
 from app.repositories.report import ReportRepository
+from app.repositories.system_settings import SystemSettingsRepository
+from app.repositories.audit_log import AuditLogRepository
 
 
 def get_user_repository() -> UserRepository:
@@ -79,3 +83,13 @@ def get_report_repository() -> ReportRepository:
         sessions=saving_tip_sessions_collection,
         tips=saving_tips_collection,
     )
+
+
+def get_system_settings_repository() -> SystemSettingsRepository:
+    """Dependency provider for SystemSettingsRepository"""
+    return SystemSettingsRepository(system_settings_collection)
+
+
+def get_audit_log_repository() -> AuditLogRepository:
+    """Dependency provider for AuditLogRepository"""
+    return AuditLogRepository(audit_logs_collection)

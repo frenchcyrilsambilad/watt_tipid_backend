@@ -276,7 +276,9 @@ class AuthService:
                 detail="This account has been suspended",
             )
 
-    async def google_login(self, credential: str) -> Tuple[UserResponse, str, str]:
+    async def google_login(
+        self, credential: str, allow_new_accounts: bool = True
+    ) -> Tuple[UserResponse, str, str]:
         """Authenticate user via Google OIDC credential ID token and return access/refresh tokens"""
         try:
             payload = id_token.verify_oauth2_token(
@@ -333,6 +335,11 @@ class AuthService:
             self._ensure_active(user_db)
 
         # 3. Create new user if no match found
+        if not user_db and not allow_new_accounts:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="New sign-ups are closed right now. Please try again later.",
+            )
         if not user_db:
             user_id = str(uuid.uuid4())
             user_db = UserInDB(
