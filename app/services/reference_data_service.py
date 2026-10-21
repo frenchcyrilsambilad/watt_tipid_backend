@@ -25,21 +25,14 @@ from app.schemas.reference import (
     RateStatus,
 )
 from app.utils.energy_calc import calculate_appliance_kwh
+from app.utils.ph_time import today_in_ph
 
 logger = logging.getLogger(__name__)
-
-# Rates change on Philippine calendar days (no daylight saving time)
-PH_TIMEZONE = timezone(timedelta(hours=8), "Asia/Manila")
 
 RATE_LOCKED_DETAIL = (
     "This rate has already taken effect, so it's kept as history. "
     "Add a new rate with a later start date instead."
 )
-
-
-def today_in_ph() -> date:
-    """Today's date in the Philippines"""
-    return datetime.now(PH_TIMEZONE).date()
 
 
 class ReferenceDataService:

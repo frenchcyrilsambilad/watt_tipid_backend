@@ -22,6 +22,7 @@ from app.repositories.saving_tip_session import SavingTipSessionRepository
 from app.repositories.content_item import ContentItemRepository
 from app.repositories.appliance_preset import AppliancePresetRepository
 from app.repositories.electricity_rate import ElectricityRateRepository
+from app.repositories.report import ReportRepository
 
 
 def get_user_repository() -> UserRepository:
@@ -67,3 +68,14 @@ def get_appliance_preset_repository() -> AppliancePresetRepository:
 def get_electricity_rate_repository() -> ElectricityRateRepository:
     """Dependency provider for ElectricityRateRepository"""
     return ElectricityRateRepository(electricity_rates_collection)
+
+
+def get_report_repository() -> ReportRepository:
+    """Dependency provider for ReportRepository"""
+    return ReportRepository(
+        users=users_collection,
+        monthly_energy=monthly_energy_collection,
+        appliances=appliances_collection,
+        sessions=saving_tip_sessions_collection,
+        tips=saving_tips_collection,
+    )

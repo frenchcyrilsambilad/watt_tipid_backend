@@ -181,6 +181,9 @@ watt_tipid_backend/
 | `GET` | `/admin/users/{id}/household` | A household's appliances and bill history | Admin |
 | `PUT` / `DELETE` | `/admin/users/{id}/appliances/{appliance_id}` | Corrects or removes one of the household's appliances | Admin |
 | `PUT` / `DELETE` | `/admin/users/{id}/monthly-energy/{YYYY-MM}` | Corrects or deletes an existing month of bill history | Admin |
+| `GET` | `/admin/reports/options` | Report types and the barangays/cities households are in | Admin |
+| `GET` | `/admin/reports/{type}` | Generates `energy`, `users`, `appliances` or `savings` (`from_month`, `to_month`, `location`) | Admin |
+| `GET` | `/admin/reports/{type}/export` | The same report as a CSV download | Admin |
 
 ### Admin-Managed Content
 
@@ -197,6 +200,19 @@ New items are drafts until `is_published` is true, and `sort_order` controls dis
 - **Common appliances** (`appliance_presets`): typical wattage and daily hours that households can pick when adding an appliance. Hiding a preset (`is_active: false`) removes it from the picker; appliances households already added are copies and never change.
 - **Electricity rates** (`electricity_rates`): one record per provider per start date (`effective_from`, `YYYY-MM-DD`), always in `PHP/kWh`. A rate applies until the provider's next rate starts, and its status (`upcoming`, `current`, `past`) uses the Philippine calendar date. Once a rate takes effect it is kept as history: only its notes can change and it can't be deleted. Households can apply a current rate to their own settings.
 - **Household data**: admins correct a household's appliances and bill history through the same services households use, scoped to that household's ID, so records can't move to another household or month. Correcting a month keeps the rate it was saved with.
+
+### Admin Reports
+
+Four reports cover household accounts only (admins are excluded), filtered by a month range of up to 24 months (default: the last six) and optionally one barangay/city:
+
+| Report | Rows | Source |
+|---|---|---|
+| `energy` | Per month: households with a bill, total kWh, total bills, averages per household | `monthly_energy` |
+| `users` | Per month: new household accounts and the running total | `users.created_at` |
+| `appliances` | Per category: households, appliances, average wattage, estimated kWh and share (current snapshot, no period) | active `appliances` |
+| `savings` | Per month: households analysed, analyses completed/failed, tips generated, estimated monthly savings | `saving_tip_sessions`, `saving_tips` |
+
+Months follow the Philippine calendar. Totals are computed from the same records as the rows, and the CSV export is written from the same report object, so its headers, rows and totals always match the screen.
 
 ### Roles & Admin Access
 

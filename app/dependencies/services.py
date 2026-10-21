@@ -13,6 +13,7 @@ from app.dependencies.repositories import (
     get_content_item_repository,
     get_appliance_preset_repository,
     get_electricity_rate_repository,
+    get_report_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -23,6 +24,7 @@ from app.repositories.saving_tip_session import SavingTipSessionRepository
 from app.repositories.content_item import ContentItemRepository
 from app.repositories.appliance_preset import AppliancePresetRepository
 from app.repositories.electricity_rate import ElectricityRateRepository
+from app.repositories.report import ReportRepository
 
 from app.services.auth_service import AuthService
 from app.services.appliance_service import ApplianceService
@@ -36,6 +38,7 @@ from app.services.admin_user_service import AdminUserService
 from app.services.content_service import ContentService
 from app.services.reference_data_service import ReferenceDataService
 from app.services.admin_household_service import AdminHouseholdService
+from app.services.report_service import ReportService
 from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -165,3 +168,10 @@ def get_admin_household_service(
     return AdminHouseholdService(
         user_repo, energy_repo, appliance_service, dashboard_service
     )
+
+
+def get_report_service(
+    report_repo: ReportRepository = Depends(get_report_repository),
+) -> ReportService:
+    """Dependency provider for ReportService"""
+    return ReportService(report_repo)
