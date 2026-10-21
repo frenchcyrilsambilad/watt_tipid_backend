@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Optional, Any, List
 from pymongo.collection import Collection
 from app.database.models import UserInDB, UserRole
+from app.schemas.household import HouseholdProfile
 
 
 class UserRepository:
@@ -64,6 +65,17 @@ class UserRepository:
             {"$set": {"first_name": first_name, "last_name": last_name}},
         )
         return result.modified_count > 0
+
+    def save_household_profile(self, user_id: str, profile: HouseholdProfile) -> bool:
+        """Update only the authenticated owner's existing account, including legacy location."""
+        result = self.collection.update_one(
+            {"id": user_id},
+            {"$set": {
+                "household_profile": profile.model_dump(),
+                "barangay_city": f"{profile.barangay}, {profile.city}",
+            }},
+        )
+        return result.matched_count > 0
 
     def update_email(self, user_id: str, email: str) -> bool:
         """Update user email address"""

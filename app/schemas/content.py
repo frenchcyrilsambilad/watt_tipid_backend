@@ -2,7 +2,7 @@
 Admin-managed content schemas (energy-saving tips, FAQs and announcements)
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 from app.database.models import AnnouncementTone, ContentType
@@ -25,6 +25,13 @@ BODY_LABELS = {
 }
 
 
+def _utc_timestamp(value: Optional[datetime]) -> Optional[datetime]:
+    """MongoDB's naive timestamps represent UTC; compare schedules consistently."""
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
 class ContentItemCreate(BaseModel):
     """Admin request to create a content item"""
 
@@ -37,6 +44,8 @@ class ContentItemCreate(BaseModel):
     sort_order: int = Field(default=0, ge=0, le=9999)
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
+
+    _normalize_times = field_validator("starts_at", "ends_at")(_utc_timestamp)
 
     @field_validator("title", "body")
     @classmethod
@@ -96,6 +105,8 @@ class ContentItemUpdate(BaseModel):
     sort_order: Optional[int] = None
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
+
+    _normalize_times = field_validator("starts_at", "ends_at")(_utc_timestamp)
 
 
 class ContentItemResponse(BaseModel):

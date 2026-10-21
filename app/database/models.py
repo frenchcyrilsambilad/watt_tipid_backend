@@ -7,6 +7,7 @@ from typing import List, Optional
 from enum import Enum
 from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_RATE
+from app.schemas.household import HouseholdProfile
 
 CREATED_AT_DESC = "UTC creation time"
 USER_ID_DESC = "Owner's user UUIDv4 string"
@@ -96,6 +97,9 @@ class UserInDB(BaseModel):
         description="Access role; documents without a role are household users",
     )
     barangay_city: str = Field(default="", description="User's location")
+    household_profile: Optional[HouseholdProfile] = Field(
+        default=None, description="Household details owned by this user account"
+    )
     google_id: Optional[str] = Field(default=None, description="Google OAuth sub ID")
     email_verified_at: Optional[datetime] = Field(
         default=None, description="UTC email verification time"

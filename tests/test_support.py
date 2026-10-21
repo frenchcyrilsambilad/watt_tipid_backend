@@ -113,6 +113,13 @@ def setup_overrides():
 client = TestClient(app)
 
 
+@pytest.mark.parametrize("value", [None, 123, True, [], {}])
+def test_support_rejects_non_text_instead_of_crashing(value):
+    assert client.post("/support/feedback", json={"topic": "ai", "rating": 3, "message": value}).status_code == 422
+    assert client.post("/support/inquiries", json={"topic": "ai", "subject": value, "message": "A valid concern message"}).status_code == 422
+    mock_ticket_repo.create.assert_not_called()
+
+
 # --- Household: sending ---------------------------------------------------------
 
 

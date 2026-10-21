@@ -9,6 +9,8 @@ from app.database.models import TicketKind, TicketStatus, TicketTopic
 
 
 def _strip(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError("This field must be text")
     return value.strip()
 
 

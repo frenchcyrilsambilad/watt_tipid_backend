@@ -92,6 +92,16 @@ def setup_overrides():
 client = TestClient(app)
 
 
+def test_announcement_schedule_accepts_mixed_timestamp_offsets_without_crashing():
+    from app.schemas.content import ContentItemCreate, ContentItemUpdate
+    item = ContentItemCreate(type="announcement", title="Test", body="Test schedule",
+                             starts_at="2026-10-21T00:00:00Z", ends_at="2026-10-22T00:00:00")
+    assert item.starts_at.tzinfo is not None
+    assert item.ends_at > item.starts_at
+    updated = ContentItemUpdate(starts_at="2026-10-21T00:00:00")
+    assert updated.starts_at.tzinfo is not None
+
+
 # --- Access -----------------------------------------------------------------
 
 

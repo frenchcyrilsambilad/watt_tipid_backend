@@ -5,7 +5,7 @@ Admin user management schemas
 import re
 from datetime import datetime
 from typing import List, Literal, Optional
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, ValidationInfo, field_validator
 from app.database.models import UserRole
 
 SPECIAL_CHARACTERS = r"[ !\"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]"
@@ -37,9 +37,12 @@ class AdminUserCreate(BaseModel):
 
     @field_validator("first_name", "last_name", "barangay_city")
     @classmethod
-    def strip_text(cls, value: str) -> str:
+    def strip_text(cls, value: str, info: ValidationInfo) -> str:
         """Trim surrounding whitespace from text fields"""
-        return value.strip()
+        value = value.strip()
+        if info.field_name in ("first_name", "last_name") and not value:
+            raise ValueError("Name can't be blank")
+        return value
 
 
 class AdminUserUpdate(BaseModel):
@@ -53,9 +56,14 @@ class AdminUserUpdate(BaseModel):
 
     @field_validator("first_name", "last_name", "barangay_city")
     @classmethod
-    def strip_text(cls, value: Optional[str]) -> Optional[str]:
+    def strip_text(cls, value: Optional[str], info: ValidationInfo) -> Optional[str]:
         """Trim surrounding whitespace from text fields"""
-        return value.strip() if value is not None else value
+        if value is None:
+            return None
+        value = value.strip()
+        if info.field_name in ("first_name", "last_name") and not value:
+            raise ValueError("Name can't be blank")
+        return value
 
 
 class AdminUserStatusUpdate(BaseModel):

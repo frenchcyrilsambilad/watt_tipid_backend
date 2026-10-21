@@ -32,6 +32,7 @@ from app.routers import (
     system,
     support,
     admin_support,
+    household,
 )
 from app.database.redis import redis_client
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -68,6 +69,7 @@ app.include_router(auth.router)
 app.include_router(energy.router)
 app.include_router(dashboard.router)
 app.include_router(user_settings.router)
+app.include_router(household.router)
 app.include_router(agent.router)
 app.include_router(saving_tips.router)
 app.include_router(contact.router)

@@ -131,6 +131,16 @@ def setup_overrides():
 client = TestClient(app)
 
 
+@pytest.mark.parametrize("field", ["first_name", "last_name"])
+def test_admin_cannot_save_whitespace_only_names(field):
+    payload = {"email": "new@example.com", "password": PASSWORD,
+               "first_name": "Test", "last_name": "User", field: "   "}
+    assert client.post("/admin/users", json=payload).status_code == 422
+    assert client.put("/admin/users/household-uuid", json={field: "   "}).status_code == 422
+    mock_user_repo.create_user.assert_not_called()
+    mock_user_repo.update_fields.assert_not_called()
+
+
 # --- Role enforcement -------------------------------------------------------
 
 
