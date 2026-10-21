@@ -159,6 +159,29 @@ watt_tipid_backend/
 | `POST` | `/saving-tips/generate` | Starts async household AI analysis session | Cookie Auth |
 | `POST` | `/contact` | Submits contact inquiry and sends notification email | None |
 | `GET` | `/health` | Health check endpoint (verifies Redis connection) | None |
+| `GET` | `/admin/users/summary` | Account counts for the admin dashboard | Admin |
+| `GET` | `/admin/users` | Lists accounts (`search`, `role`, `status`, `page`, `page_size`) | Admin |
+| `POST` | `/admin/users` | Creates a household or admin account | Admin |
+| `GET` | `/admin/users/{id}` | Fetches one account (never includes credentials) | Admin |
+| `PUT` | `/admin/users/{id}` | Edits account details or role | Admin |
+| `PUT` | `/admin/users/{id}/status` | Suspends (signs out everywhere) or reactivates an account | Admin |
+| `DELETE` | `/admin/users/{id}` | Permanently deletes an account and its household records | Admin |
+
+### Roles & Admin Access
+
+- Every user has a `role`: `user` (household, the default) or `admin`. Accounts created before roles existed have no `role` field and are treated as `user`.
+- `get_current_admin` guards every `/admin/*` route and returns `403` for household accounts.
+- Suspended accounts (`is_active: false`) get `403 This account has been suspended` on login and on every request, and their refresh tokens are revoked.
+- Admins cannot change their own role, suspend themselves or delete themselves, so the admin area can't be locked out by accident.
+
+**Creating the first admin.** Only admins can change roles in the app, so promote the first one from the command line. Register the account normally, point `.env` at the target database, then run:
+
+```bash
+python -m app.scripts.make_admin someone@example.com          # grant admin
+python -m app.scripts.make_admin someone@example.com --revoke # back to household user
+```
+
+Alternatively, set `role: "admin"` on the user's document in MongoDB Atlas. The change applies on the user's next login (or within 15 minutes, when the Redis user cache expires).
 
 ---
 

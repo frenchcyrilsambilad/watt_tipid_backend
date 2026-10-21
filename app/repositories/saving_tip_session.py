@@ -104,3 +104,8 @@ class SavingTipSessionRepository:
             },
         )
         return result.modified_count > 0
+
+    def delete_all_by_user(self, user_id: str) -> int:
+        """Permanently delete all saving tip sessions belonging to a user (account deletion)"""
+        result = self.collection.delete_many({"user_id": user_id})
+        return result.deleted_count

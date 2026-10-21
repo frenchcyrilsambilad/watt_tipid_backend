@@ -26,6 +26,7 @@ from app.services.email_service import EmailService
 from app.services.web_search_service import WebSearchService
 from app.services.agent_service import AgentService
 from app.services.saving_tip_service import SavingTipService
+from app.services.admin_user_service import AdminUserService
 from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -113,4 +114,18 @@ def get_saving_tip_service(
         user_repo,
         web_search_service,
         model,
+    )
+
+
+def get_admin_user_service(
+    user_repo: UserRepository = Depends(get_user_repository),
+    token_repo: RefreshTokenRepository = Depends(get_refresh_token_repository),
+    appliance_repo: ApplianceRepository = Depends(get_appliance_repository),
+    energy_repo: MonthlyEnergyRepository = Depends(get_monthly_energy_repository),
+    tip_repo: SavingTipRepository = Depends(get_saving_tip_repository),
+    session_repo: SavingTipSessionRepository = Depends(get_saving_tip_session_repository),
+) -> AdminUserService:
+    """Dependency provider for AdminUserService"""
+    return AdminUserService(
+        user_repo, token_repo, appliance_repo, energy_repo, tip_repo, session_repo
     )

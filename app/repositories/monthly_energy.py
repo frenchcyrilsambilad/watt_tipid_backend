@@ -84,3 +84,8 @@ class MonthlyEnergyRepository:
         """Delete a monthly energy record for a user"""
         result = self.collection.delete_one({"user_id": user_id, "month": month})
         return result.deleted_count > 0
+
+    def delete_all_by_user(self, user_id: str) -> int:
+        """Permanently delete all monthly energy records belonging to a user (account deletion)"""
+        result = self.collection.delete_many({"user_id": user_id})
+        return result.deleted_count

@@ -249,5 +249,6 @@ async def me(current_user: Annotated[User, Depends(get_current_user)]):
         first_name=current_user.first_name,
         last_name=current_user.last_name,
         barangay_city=current_user.barangay_city,
+        role=current_user.role,
         created_at=current_user.created_at,
     )

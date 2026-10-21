@@ -52,3 +52,8 @@ class RefreshTokenRepository:
             {"$set": {"revoked": True}},
         )
         return result.modified_count
+
+    def delete_all_by_user(self, user_id: str) -> int:
+        """Permanently delete all refresh tokens belonging to a user (account deletion)"""
+        result = self.collection.delete_many({"user_id": user_id})
+        return result.deleted_count

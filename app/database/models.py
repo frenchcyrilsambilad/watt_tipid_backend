@@ -12,6 +12,13 @@ CREATED_AT_DESC = "UTC creation time"
 USER_ID_DESC = "Owner's user UUIDv4 string"
 
 
+class UserRole(str, Enum):
+    """Enum representing the access role of a user account."""
+
+    USER = "user"
+    ADMIN = "admin"
+
+
 class ApplianceAnalysisStatus(str, Enum):
     """Enum representing the analysis status of an appliance."""
 
@@ -83,6 +90,10 @@ class UserInDB(BaseModel):
     last_name: str = Field(..., description="Last name")
     is_active: bool = Field(
         default=True, description="Whether the user account is active"
+    )
+    role: UserRole = Field(
+        default=UserRole.USER,
+        description="Access role; documents without a role are household users",
     )
     barangay_city: str = Field(default="", description="User's location")
     google_id: Optional[str] = Field(default=None, description="Google OAuth sub ID")

@@ -5,6 +5,7 @@ Authentication schemas
 from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel, EmailStr
+from app.database.models import UserRole
 
 
 class RegisterRequest(BaseModel):
@@ -38,6 +39,7 @@ class UserResponse(BaseModel):
     first_name: str
     last_name: str
     barangay_city: str
+    role: UserRole = UserRole.USER
     created_at: datetime
 
 
@@ -50,6 +52,7 @@ class User(BaseModel):
     first_name: str
     last_name: str
     is_active: bool
+    role: UserRole = UserRole.USER
     barangay_city: str
     created_at: datetime
 

@@ -13,7 +13,16 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, energy, dashboard, user_settings, agent, saving_tips, contact
+from app.routers import (
+    auth,
+    energy,
+    dashboard,
+    user_settings,
+    agent,
+    saving_tips,
+    contact,
+    admin_users,
+)
 from app.database.redis import redis_client
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.core.config import CORS_ORIGINS, ENV
@@ -52,6 +61,7 @@ app.include_router(user_settings.router)
 app.include_router(agent.router)
 app.include_router(saving_tips.router)
 app.include_router(contact.router)
+app.include_router(admin_users.router)
 
 
 # LoggingContextMiddleware wraps RateLimitMiddleware
