@@ -190,6 +190,15 @@ watt_tipid_backend/
 | `GET` | `/admin/system/overview` | Environment, service health, integrations (secrets masked), backup status | Admin |
 | `POST` | `/admin/system/backups` | Records that a database backup was taken | Admin |
 | `GET` | `/admin/system/audit-logs` | Admin actions and security events (`category`, `page`, `page_size`) | Admin |
+| `POST` | `/support/feedback` | Sends feedback (topic, 1–5 rating, message) | Cookie Auth |
+| `POST` | `/support/inquiries` | Sends a question or concern (topic, subject, message) | Cookie Auth |
+| `GET` | `/support/tickets` | The household's own requests | Cookie Auth |
+| `GET` | `/support/tickets/{id}` | One of the household's own requests with team replies (404 for others') | Cookie Auth |
+| `GET` | `/admin/support/summary` | Counts by status and type, average feedback rating | Admin |
+| `GET` | `/admin/support/tickets` | Queue of all requests (`kind`, `status`, `search`, `page`, `page_size`) | Admin |
+| `GET` | `/admin/support/tickets/{id}` | A request with replies and status history | Admin |
+| `POST` | `/admin/support/tickets/{id}/replies` | Replies to the household, optionally changing the status | Admin |
+| `PUT` | `/admin/support/tickets/{id}/status` | Moves a request to `open`, `in_progress`, `resolved` or `closed` | Admin |
 
 ### Admin-Managed Content
 
@@ -236,6 +245,10 @@ Settings live in one `system_settings` document (`id: "global"`), cached in Redi
 **Audit log** (`audit_logs`, kept for a year): every admin action across accounts, content, appliances & rates, household data, settings and backups, plus automatic sign-in locks. Summaries are written by the app and never include passwords, codes, tokens or keys.
 
 **Backups**: MongoDB Atlas free clusters (M0) have no automatic backups. Take one with `mongodump`, then record it under System → Status & backups so the team can see when the last one was made.
+
+### Help & Support
+
+Household feedback and inquiries are `support_tickets`. Each ticket stores the household's message and, inside the same document, the admin replies and every status change (`history`), so a reply can never be separated from the inquiry it answers. Households only ever read their own tickets (another household's ticket returns 404) and see replies signed with the admin's first name, never their email. A household can send at most 5 requests per hour. Deleting an account deletes its tickets.
 
 ### Roles & Admin Access
 

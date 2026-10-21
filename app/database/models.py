@@ -3,7 +3,7 @@ Database models representing BSON structures stored in MongoDB.
 """
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 from enum import Enum
 from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_RATE
@@ -394,6 +394,7 @@ class AuditCategory(str, Enum):
     SETTINGS = "settings"
     SECURITY = "security"
     BACKUP = "backup"
+    SUPPORT = "support"
 
 
 class AuditLogInDB(BaseModel):
@@ -412,4 +413,85 @@ class AuditLogInDB(BaseModel):
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         description=CREATED_AT_DESC,
+    )
+
+
+class TicketKind(str, Enum):
+    """Enum representing what a household sent."""
+
+    FEEDBACK = "feedback"
+    INQUIRY = "inquiry"
+
+
+class TicketTopic(str, Enum):
+    """Enum representing what a support ticket is about."""
+
+    ACCOUNT = "account"
+    ESTIMATES = "estimates"
+    APPLIANCES = "appliances"
+    AI = "ai"
+    TECHNICAL = "technical"
+    OTHER = "other"
+
+
+class TicketStatus(str, Enum):
+    """Enum representing where a support ticket is in its lifecycle."""
+
+    OPEN = "open"
+    IN_PROGRESS = "in_progress"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+
+
+class TicketReply(BaseModel):
+    """An administrator reply stored inside its ticket"""
+
+    id: str = Field(..., description="Unique reply UUIDv4 string")
+    author_id: str = Field(..., description="Admin user UUIDv4 string")
+    author_name: str = Field(..., description="Admin first name shown to the household")
+    body: str = Field(..., description="Reply text")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description=CREATED_AT_DESC
+    )
+
+
+class TicketEvent(BaseModel):
+    """A status change stored inside its ticket (the ticket's history)"""
+
+    from_status: Optional[TicketStatus] = Field(default=None, description="Null when created")
+    to_status: TicketStatus = Field(..., description="New status")
+    actor_id: str = Field(..., description="Who changed it")
+    actor_label: str = Field(..., description="Household or admin email at the time")
+    at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description="UTC time of change"
+    )
+
+
+class SupportTicketInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the support_tickets collection.
+
+    Replies and status history live inside the ticket, so they always stay
+    linked to the household's original feedback or inquiry.
+    """
+
+    id: str = Field(..., description="Unique ticket UUIDv4 string")
+    user_id: str = Field(..., description=USER_ID_DESC)
+    user_email: str = Field(..., description="Household email when the ticket was sent")
+    user_name: str = Field(..., description="Household name when the ticket was sent")
+    kind: TicketKind = Field(..., description="feedback or inquiry")
+    topic: TicketTopic = Field(..., description="What it is about")
+    subject: str = Field(..., description="Inquiry subject, or a short label for feedback")
+    message: str = Field(..., description="The household's message")
+    rating: Optional[int] = Field(default=None, description="1-5 stars (feedback only)")
+    status: TicketStatus = Field(default=TicketStatus.OPEN, description="Lifecycle state")
+    replies: List[TicketReply] = Field(default_factory=list, description="Admin replies, oldest first")
+    history: List[TicketEvent] = Field(default_factory=list, description="Status changes, oldest first")
+    has_unread_reply: bool = Field(
+        default=False, description="True until the household opens a new reply"
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description=CREATED_AT_DESC
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description="UTC update time"
     )

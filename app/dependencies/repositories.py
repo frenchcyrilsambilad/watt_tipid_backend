@@ -14,6 +14,7 @@ from app.database.mongodb import (
     electricity_rates_collection,
     system_settings_collection,
     audit_logs_collection,
+    support_tickets_collection,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -27,6 +28,7 @@ from app.repositories.electricity_rate import ElectricityRateRepository
 from app.repositories.report import ReportRepository
 from app.repositories.system_settings import SystemSettingsRepository
 from app.repositories.audit_log import AuditLogRepository
+from app.repositories.support_ticket import SupportTicketRepository
 
 
 def get_user_repository() -> UserRepository:
@@ -93,3 +95,8 @@ def get_system_settings_repository() -> SystemSettingsRepository:
 def get_audit_log_repository() -> AuditLogRepository:
     """Dependency provider for AuditLogRepository"""
     return AuditLogRepository(audit_logs_collection)
+
+
+def get_support_ticket_repository() -> SupportTicketRepository:
+    """Dependency provider for SupportTicketRepository"""
+    return SupportTicketRepository(support_tickets_collection)

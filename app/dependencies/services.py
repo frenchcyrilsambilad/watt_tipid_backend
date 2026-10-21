@@ -16,6 +16,7 @@ from app.dependencies.repositories import (
     get_report_repository,
     get_system_settings_repository,
     get_audit_log_repository,
+    get_support_ticket_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -29,6 +30,7 @@ from app.repositories.electricity_rate import ElectricityRateRepository
 from app.repositories.report import ReportRepository
 from app.repositories.system_settings import SystemSettingsRepository
 from app.repositories.audit_log import AuditLogRepository
+from app.repositories.support_ticket import SupportTicketRepository
 
 from app.services.auth_service import AuthService
 from app.services.appliance_service import ApplianceService
@@ -44,6 +46,7 @@ from app.services.reference_data_service import ReferenceDataService
 from app.services.admin_household_service import AdminHouseholdService
 from app.services.report_service import ReportService
 from app.services.system_settings_service import SystemSettingsService
+from app.services.support_service import SupportService
 from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -142,10 +145,18 @@ def get_admin_user_service(
     tip_repo: SavingTipRepository = Depends(get_saving_tip_repository),
     session_repo: SavingTipSessionRepository = Depends(get_saving_tip_session_repository),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
+    ticket_repo: SupportTicketRepository = Depends(get_support_ticket_repository),
 ) -> AdminUserService:
     """Dependency provider for AdminUserService"""
     return AdminUserService(
-        user_repo, token_repo, appliance_repo, energy_repo, tip_repo, session_repo, audit_repo
+        user_repo,
+        token_repo,
+        appliance_repo,
+        energy_repo,
+        tip_repo,
+        session_repo,
+        audit_repo,
+        ticket_repo,
     )
 
 
@@ -193,3 +204,11 @@ def get_system_settings_service(
 ) -> SystemSettingsService:
     """Dependency provider for SystemSettingsService"""
     return SystemSettingsService(settings_repo, audit_repo, token_repo)
+
+
+def get_support_service(
+    ticket_repo: SupportTicketRepository = Depends(get_support_ticket_repository),
+    audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
+) -> SupportService:
+    """Dependency provider for SupportService"""
+    return SupportService(ticket_repo, audit_repo)
