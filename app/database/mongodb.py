@@ -15,6 +15,12 @@ appliances_collection: Collection = database["appliances"]
 monthly_energy_collection: Collection = database["monthly_energy"]
 saving_tips_collection: Collection = database["saving_tips"]
 saving_tip_sessions_collection: Collection = database["saving_tip_sessions"]
+content_items_collection: Collection = database["content_items"]
+appliance_presets_collection: Collection = database["appliance_presets"]
+electricity_rates_collection: Collection = database["electricity_rates"]
+system_settings_collection: Collection = database["system_settings"]
+audit_logs_collection: Collection = database["audit_logs"]
+support_tickets_collection: Collection = database["support_tickets"]
 
 # Create partial unique index on google_id field for Google-linked accounts
 users_collection.create_index(
@@ -40,3 +46,24 @@ saving_tips_collection.create_index([("session_id", 1)])
 
 # Create indexes on saving_tip_sessions for user session queries
 saving_tip_sessions_collection.create_index([("user_id", 1), ("started_at", -1)])
+
+# Create index on content_items for published content lookups by type
+content_items_collection.create_index(
+    [("type", 1), ("is_published", 1), ("sort_order", 1)]
+)
+
+# Create index on appliance presets for the household picker
+appliance_presets_collection.create_index([("is_active", 1), ("category", 1)])
+
+# One rate per provider per start date; newest first per provider
+electricity_rates_collection.create_index(
+    [("provider", 1), ("effective_from", -1)], unique=True
+)
+
+# Audit log entries expire after a year; also serves newest-first listing
+audit_logs_collection.create_index("created_at", expireAfterSeconds=365 * 24 * 60 * 60)
+audit_logs_collection.create_index([("category", 1), ("created_at", -1)])
+
+# Support tickets: a household's own list, and the admin queue by status
+support_tickets_collection.create_index([("user_id", 1), ("created_at", -1)])
+support_tickets_collection.create_index([("status", 1), ("updated_at", -1)])

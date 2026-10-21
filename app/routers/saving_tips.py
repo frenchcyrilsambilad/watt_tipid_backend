@@ -6,6 +6,7 @@ polling analysis status, retrieving recommendations, and updating lifecycle stat
 from typing import List, Annotated
 from fastapi import APIRouter, Depends, status, BackgroundTasks
 from app.dependencies.auth import get_current_user
+from app.dependencies.system import require_ai_enabled
 from app.dependencies.services import get_saving_tip_service
 from app.schemas.auth import User
 from app.schemas.saving_tip import (
@@ -24,6 +25,7 @@ router = APIRouter(prefix="/saving-tips", tags=["Saving Tips"])
     "/generate",
     response_model=GenerateTipsResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_ai_enabled)],
 )
 async def generate_saving_tips(
     current_user: Annotated[User, Depends(get_current_user)],

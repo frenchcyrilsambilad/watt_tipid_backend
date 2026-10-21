@@ -3,7 +3,7 @@ Database models representing BSON structures stored in MongoDB.
 """
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 from enum import Enum
 from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_RATE
@@ -11,6 +11,13 @@ from app.schemas.household import HouseholdProfile
 
 CREATED_AT_DESC = "UTC creation time"
 USER_ID_DESC = "Owner's user UUIDv4 string"
+
+
+class UserRole(str, Enum):
+    """Enum representing the access role of a user account."""
+
+    USER = "user"
+    ADMIN = "admin"
 
 
 class ApplianceAnalysisStatus(str, Enum):
@@ -84,6 +91,10 @@ class UserInDB(BaseModel):
     last_name: str = Field(..., description="Last name")
     is_active: bool = Field(
         default=True, description="Whether the user account is active"
+    )
+    role: UserRole = Field(
+        default=UserRole.USER,
+        description="Access role; documents without a role are household users",
     )
     barangay_city: str = Field(default="", description="User's location")
     household_profile: Optional[HouseholdProfile] = Field(
@@ -254,4 +265,237 @@ class SavingTipInDB(BaseModel):
     updated_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         description="UTC update time",
+    )
+
+
+class ContentType(str, Enum):
+    """Enum representing the kind of admin-managed content."""
+
+    TIP = "tip"
+    FAQ = "faq"
+    ANNOUNCEMENT = "announcement"
+
+
+class AnnouncementTone(str, Enum):
+    """Enum representing how prominently an announcement banner is styled."""
+
+    INFO = "info"
+    SUCCESS = "success"
+    WARNING = "warning"
+
+
+class ContentItemInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the content_items collection"""
+
+    id: str = Field(..., description="Unique content item UUIDv4 string")
+    type: ContentType = Field(..., description="tip, faq or announcement")
+    title: str = Field(..., description="Tip title, FAQ question or announcement title")
+    body: str = Field(..., description="Tip text, FAQ answer or announcement message")
+    category: Optional[str] = Field(
+        default=None, description="Appliance category a tip relates to (tips only)"
+    )
+    tone: Optional[AnnouncementTone] = Field(
+        default=None, description="Banner style (announcements only)"
+    )
+    is_published: bool = Field(
+        default=False, description="Whether households can see this item"
+    )
+    sort_order: int = Field(default=0, description="Lower numbers are shown first")
+    starts_at: Optional[datetime] = Field(
+        default=None, description="UTC time an announcement starts showing"
+    )
+    ends_at: Optional[datetime] = Field(
+        default=None, description="UTC time an announcement stops showing"
+    )
+    created_by: str = Field(..., description="Admin user UUIDv4 string")
+    updated_by: str = Field(..., description="Admin user UUIDv4 string")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description=CREATED_AT_DESC,
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="UTC update time",
+    )
+
+
+class AppliancePresetInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the appliance_presets collection"""
+
+    id: str = Field(..., description="Unique preset UUIDv4 string")
+    name: str = Field(..., description="Common appliance name, e.g. Inverter aircon 1HP")
+    category: str = Field(..., description="Appliance category")
+    wattage_watts: float = Field(..., description="Typical power rating in watts")
+    daily_usage_hours: float = Field(..., description="Typical run hours per day")
+    is_active: bool = Field(
+        default=True, description="Whether households can pick this preset"
+    )
+    created_by: str = Field(..., description="Admin user UUIDv4 string")
+    updated_by: str = Field(..., description="Admin user UUIDv4 string")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description=CREATED_AT_DESC,
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="UTC update time",
+    )
+
+
+class ElectricityRateInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the electricity_rates collection.
+
+    A rate applies from effective_from until the provider's next rate starts.
+    Records are kept as history once they take effect.
+    """
+
+    id: str = Field(..., description="Unique rate record UUIDv4 string")
+    provider: str = Field(..., description="Distribution utility, e.g. VECO")
+    rate_php_per_kwh: float = Field(..., description="Rate in PHP per kWh")
+    unit: str = Field(default="PHP/kWh", description="Unit of the rate")
+    effective_from: str = Field(..., description="First day the rate applies (YYYY-MM-DD)")
+    notes: str = Field(default="", description="Source or remarks, e.g. VECO advisory")
+    created_by: str = Field(..., description="Admin user UUIDv4 string")
+    updated_by: str = Field(..., description="Admin user UUIDv4 string")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description=CREATED_AT_DESC,
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description="UTC update time",
+    )
+
+
+class SystemSettingsInDB(BaseModel):
+    """The single settings document in the system_settings collection (id "global")"""
+
+    id: str = Field(default="global", description="Always 'global'")
+    registration_open: bool = Field(default=True, description="Whether new households can sign up")
+    ai_features_enabled: bool = Field(default=True, description="Whether AI chat and AI saving tips run")
+    maintenance_mode: bool = Field(default=False, description="Whether households see a maintenance notice")
+    maintenance_message: str = Field(
+        default="WattTipid is being updated. Please check back soon.",
+        description="Shown to households during maintenance",
+    )
+    login_lockout_enabled: bool = Field(default=True, description="Lock sign-in after repeated failures")
+    login_max_attempts: int = Field(default=5, description="Failed sign-ins before the lock")
+    login_lockout_minutes: int = Field(default=15, description="How long the lock lasts")
+    sessions_revoked_before: Optional[datetime] = Field(
+        default=None, description="Access tokens issued before this UTC time are rejected"
+    )
+    updated_by: Optional[str] = Field(default=None, description="Admin user UUIDv4 string")
+    updated_at: Optional[datetime] = Field(default=None, description="UTC update time")
+
+
+class AuditCategory(str, Enum):
+    """Enum representing the area of an audit log entry."""
+
+    ACCOUNTS = "accounts"
+    CONTENT = "content"
+    REFERENCE = "reference"
+    HOUSEHOLD_DATA = "household_data"
+    SETTINGS = "settings"
+    SECURITY = "security"
+    BACKUP = "backup"
+    SUPPORT = "support"
+
+
+class AuditLogInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the audit_logs collection.
+
+    Summaries are written by the app and never contain passwords, tokens or keys.
+    """
+
+    id: str = Field(..., description="Unique log entry UUIDv4 string")
+    category: AuditCategory = Field(..., description="Area of the action")
+    action: str = Field(..., description="Machine-readable action, e.g. user.suspend")
+    summary: str = Field(..., description="Human-readable description")
+    actor_id: Optional[str] = Field(default=None, description="Admin who acted; null for system events")
+    actor_email: Optional[str] = Field(default=None, description="Admin email at the time")
+    target_id: Optional[str] = Field(default=None, description="Affected record id")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        description=CREATED_AT_DESC,
+    )
+
+
+class TicketKind(str, Enum):
+    """Enum representing what a household sent."""
+
+    FEEDBACK = "feedback"
+    INQUIRY = "inquiry"
+
+
+class TicketTopic(str, Enum):
+    """Enum representing what a support ticket is about."""
+
+    ACCOUNT = "account"
+    ESTIMATES = "estimates"
+    APPLIANCES = "appliances"
+    AI = "ai"
+    TECHNICAL = "technical"
+    OTHER = "other"
+
+
+class TicketStatus(str, Enum):
+    """Enum representing where a support ticket is in its lifecycle."""
+
+    OPEN = "open"
+    IN_PROGRESS = "in_progress"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+
+
+class TicketReply(BaseModel):
+    """An administrator reply stored inside its ticket"""
+
+    id: str = Field(..., description="Unique reply UUIDv4 string")
+    author_id: str = Field(..., description="Admin user UUIDv4 string")
+    author_name: str = Field(..., description="Admin first name shown to the household")
+    body: str = Field(..., description="Reply text")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description=CREATED_AT_DESC
+    )
+
+
+class TicketEvent(BaseModel):
+    """A status change stored inside its ticket (the ticket's history)"""
+
+    from_status: Optional[TicketStatus] = Field(default=None, description="Null when created")
+    to_status: TicketStatus = Field(..., description="New status")
+    actor_id: str = Field(..., description="Who changed it")
+    actor_label: str = Field(..., description="Household or admin email at the time")
+    at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description="UTC time of change"
+    )
+
+
+class SupportTicketInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the support_tickets collection.
+
+    Replies and status history live inside the ticket, so they always stay
+    linked to the household's original feedback or inquiry.
+    """
+
+    id: str = Field(..., description="Unique ticket UUIDv4 string")
+    user_id: str = Field(..., description=USER_ID_DESC)
+    user_email: str = Field(..., description="Household email when the ticket was sent")
+    user_name: str = Field(..., description="Household name when the ticket was sent")
+    kind: TicketKind = Field(..., description="feedback or inquiry")
+    topic: TicketTopic = Field(..., description="What it is about")
+    subject: str = Field(..., description="Inquiry subject, or a short label for feedback")
+    message: str = Field(..., description="The household's message")
+    rating: Optional[int] = Field(default=None, description="1-5 stars (feedback only)")
+    status: TicketStatus = Field(default=TicketStatus.OPEN, description="Lifecycle state")
+    replies: List[TicketReply] = Field(default_factory=list, description="Admin replies, oldest first")
+    history: List[TicketEvent] = Field(default_factory=list, description="Status changes, oldest first")
+    has_unread_reply: bool = Field(
+        default=False, description="True until the household opens a new reply"
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description=CREATED_AT_DESC
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description="UTC update time"
     )

@@ -231,6 +231,7 @@ class AuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",
             )
+        self._ensure_active(user_db)
 
         user_id = user_db.id
 
@@ -260,12 +261,24 @@ class AuthService:
             first_name=user_db.first_name,
             last_name=user_db.last_name,
             barangay_city=user_db.barangay_city,
+            role=user_db.role,
             created_at=user_db.created_at,
         )
 
         return response_user, access_token, raw_refresh_token
 
-    async def google_login(self, credential: str) -> Tuple[UserResponse, str, str]:
+    @staticmethod
+    def _ensure_active(user_db: UserInDB) -> None:
+        """Reject sign-in for accounts an admin has suspended"""
+        if not user_db.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This account has been suspended",
+            )
+
+    async def google_login(
+        self, credential: str, allow_new_accounts: bool = True
+    ) -> Tuple[UserResponse, str, str]:
         """Authenticate user via Google OIDC credential ID token and return access/refresh tokens"""
         try:
             payload = id_token.verify_oauth2_token(
@@ -318,7 +331,15 @@ class AuthService:
                 cooldown_key = f"register:cooldown:{email}"
                 await redis_client.delete(code_key, data_key, cooldown_key)
 
+        if user_db:
+            self._ensure_active(user_db)
+
         # 3. Create new user if no match found
+        if not user_db and not allow_new_accounts:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="New sign-ups are closed right now. Please try again later.",
+            )
         if not user_db:
             user_id = str(uuid.uuid4())
             user_db = UserInDB(
@@ -361,6 +382,7 @@ class AuthService:
             first_name=user_db.first_name,
             last_name=user_db.last_name,
             barangay_city=user_db.barangay_city,
+            role=user_db.role,
             created_at=user_db.created_at,
         )
 
@@ -389,6 +411,14 @@ class AuthService:
             )
 
         user_id = token_record.user_id
+
+        user_db = self.user_repo.get_by_id(user_id)
+        if not user_db or not user_db.is_active:
+            self.refresh_token_repo.revoke_all_user_tokens(user_id)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Account is no longer active",
+            )
 
         # Revoke old token
         self.refresh_token_repo.revoke_token_by_id(token_record.id)

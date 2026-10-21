@@ -13,7 +13,27 @@ from fastapi import (
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, energy, dashboard, user_settings, agent, saving_tips, contact, household
+from app.routers import (
+    auth,
+    energy,
+    dashboard,
+    user_settings,
+    agent,
+    saving_tips,
+    contact,
+    admin_users,
+    admin_content,
+    content,
+    admin_reference,
+    admin_households,
+    reference,
+    admin_reports,
+    admin_system,
+    system,
+    support,
+    admin_support,
+    household,
+)
 from app.database.redis import redis_client
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.core.config import CORS_ORIGINS, ENV
@@ -53,6 +73,17 @@ app.include_router(household.router)
 app.include_router(agent.router)
 app.include_router(saving_tips.router)
 app.include_router(contact.router)
+app.include_router(admin_users.router)
+app.include_router(admin_content.router)
+app.include_router(content.router)
+app.include_router(admin_reference.router)
+app.include_router(admin_households.router)
+app.include_router(reference.router)
+app.include_router(admin_reports.router)
+app.include_router(admin_system.router)
+app.include_router(system.router)
+app.include_router(support.router)
+app.include_router(admin_support.router)
 
 
 # LoggingContextMiddleware wraps RateLimitMiddleware

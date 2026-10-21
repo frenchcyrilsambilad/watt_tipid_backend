@@ -32,6 +32,10 @@ class MonthlyEnergyRepository:
                 trends.append(t)
         return trends
 
+    def get_trend(self, user_id: str, month: str) -> Optional[MonthlyEnergyInDB]:
+        """Fetch one monthly energy record for a user"""
+        return self._to_model(self.collection.find_one({"user_id": user_id, "month": month}))
+
     def upsert_trend(
         self,
         user_id: str,
@@ -84,3 +88,8 @@ class MonthlyEnergyRepository:
         """Delete a monthly energy record for a user"""
         result = self.collection.delete_one({"user_id": user_id, "month": month})
         return result.deleted_count > 0
+
+    def delete_all_by_user(self, user_id: str) -> int:
+        """Permanently delete all monthly energy records belonging to a user (account deletion)"""
+        result = self.collection.delete_many({"user_id": user_id})
+        return result.deleted_count

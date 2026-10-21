@@ -2,10 +2,11 @@
 User repository for accessing the users collection.
 """
 
+import re
 from datetime import datetime
-from typing import Optional, Any
+from typing import Optional, Any, List
 from pymongo.collection import Collection
-from app.database.models import UserInDB
+from app.database.models import UserInDB, UserRole
 from app.schemas.household import HouseholdProfile
 
 
@@ -99,3 +100,50 @@ class UserRepository:
             {"$set": {"settings.electricity_rate_php_kwh": rate}},
         )
         return result.modified_count > 0
+
+    @staticmethod
+    def build_admin_filter(
+        search: Optional[str] = None,
+        role: Optional[str] = None,
+        is_active: Optional[bool] = None,
+    ) -> dict[str, Any]:
+        """Build a users query from admin list filters"""
+        query: dict[str, Any] = {}
+        if search:
+            pattern = {"$regex": re.escape(search.strip()), "$options": "i"}
+            query["$or"] = [
+                {"email": pattern},
+                {"first_name": pattern},
+                {"last_name": pattern},
+            ]
+        if role == UserRole.ADMIN.value:
+            query["role"] = UserRole.ADMIN.value
+        elif role == UserRole.USER.value:
+            # Documents created before roles existed have no role field
+            query["role"] = {"$ne": UserRole.ADMIN.value}
+        if is_active is not None:
+            query["is_active"] = is_active
+        return query
+
+    def list_users(self, query: dict[str, Any], skip: int, limit: int) -> List[UserInDB]:
+        """List users matching a query, newest first"""
+        cursor = (
+            self.collection.find(query).sort("created_at", -1).skip(skip).limit(limit)
+        )
+        return [user for doc in cursor if (user := self._to_model(doc))]
+
+    def count_users(self, query: dict[str, Any]) -> int:
+        """Count users matching a query"""
+        return self.collection.count_documents(query)
+
+    def update_fields(self, user_id: str, fields: dict[str, Any]) -> bool:
+        """Set arbitrary top-level fields on a user document"""
+        if not fields:
+            return False
+        result = self.collection.update_one({"id": user_id}, {"$set": fields})
+        return result.modified_count > 0
+
+    def delete_user(self, user_id: str) -> bool:
+        """Permanently delete a user document"""
+        result = self.collection.delete_one({"id": user_id})
+        return result.deleted_count > 0

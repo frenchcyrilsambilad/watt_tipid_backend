@@ -159,6 +159,112 @@ watt_tipid_backend/
 | `POST` | `/saving-tips/generate` | Starts async household AI analysis session | Cookie Auth |
 | `POST` | `/contact` | Submits contact inquiry and sends notification email | None |
 | `GET` | `/health` | Health check endpoint (verifies Redis connection) | None |
+| `GET` | `/admin/users/summary` | Account counts for the admin dashboard | Admin |
+| `GET` | `/admin/users` | Lists accounts (`search`, `role`, `status`, `page`, `page_size`) | Admin |
+| `POST` | `/admin/users` | Creates a household or admin account | Admin |
+| `GET` | `/admin/users/{id}` | Fetches one account (never includes credentials) | Admin |
+| `PUT` | `/admin/users/{id}` | Edits account details or role | Admin |
+| `PUT` | `/admin/users/{id}/status` | Suspends (signs out everywhere) or reactivates an account | Admin |
+| `DELETE` | `/admin/users/{id}` | Permanently deletes an account and its household records | Admin |
+| `GET` | `/content/{type}` | Published `tip`, `faq` or active `announcement` items | None |
+| `GET` | `/admin/content/summary` | Total and published counts per content type | Admin |
+| `GET` | `/admin/content` | Lists content, including drafts (optional `type` filter) | Admin |
+| `POST` | `/admin/content` | Creates a tip, FAQ or announcement (draft by default) | Admin |
+| `PUT` | `/admin/content/{id}` | Edits content, including publishing or unpublishing | Admin |
+| `DELETE` | `/admin/content/{id}` | Permanently deletes a content item | Admin |
+| `GET` | `/reference/appliance-presets` | Active common appliances for the add-appliance form | Cookie Auth |
+| `GET` | `/reference/rates/current` | Each provider's rate in effect today | Cookie Auth |
+| `GET` / `POST` | `/admin/reference/appliance-presets` | Lists or adds common appliances | Admin |
+| `PUT` / `DELETE` | `/admin/reference/appliance-presets/{id}` | Edits, hides or deletes a common appliance | Admin |
+| `GET` / `POST` | `/admin/reference/rates` | Lists rate history (with effective periods) or adds a rate | Admin |
+| `PUT` / `DELETE` | `/admin/reference/rates/{id}` | Edits or deletes an upcoming rate (notes only once in effect) | Admin |
+| `GET` | `/admin/users/{id}/household` | A household's appliances and bill history | Admin |
+| `PUT` / `DELETE` | `/admin/users/{id}/appliances/{appliance_id}` | Corrects or removes one of the household's appliances | Admin |
+| `PUT` / `DELETE` | `/admin/users/{id}/monthly-energy/{YYYY-MM}` | Corrects or deletes an existing month of bill history | Admin |
+| `GET` | `/admin/reports/options` | Report types and the barangays/cities households are in | Admin |
+| `GET` | `/admin/reports/{type}` | Generates `energy`, `users`, `appliances` or `savings` (`from_month`, `to_month`, `location`) | Admin |
+| `GET` | `/admin/reports/{type}/export` | The same report as a CSV download | Admin |
+| `GET` | `/system/status` | Maintenance, sign-up and AI switches for the household app | None |
+| `GET` / `PUT` | `/admin/system/settings` | Reads or changes system and security settings | Admin |
+| `POST` | `/admin/system/sign-out-everyone` | Ends every session except the acting admin's, immediately | Admin |
+| `GET` | `/admin/system/overview` | Environment, service health, integrations (secrets masked), backup status | Admin |
+| `POST` | `/admin/system/backups` | Records that a database backup was taken | Admin |
+| `GET` | `/admin/system/audit-logs` | Admin actions and security events (`category`, `page`, `page_size`) | Admin |
+| `POST` | `/support/feedback` | Sends feedback (topic, 1–5 rating, message) | Cookie Auth |
+| `POST` | `/support/inquiries` | Sends a question or concern (topic, subject, message) | Cookie Auth |
+| `GET` | `/support/tickets` | The household's own requests | Cookie Auth |
+| `GET` | `/support/tickets/{id}` | One of the household's own requests with team replies (404 for others') | Cookie Auth |
+| `GET` | `/admin/support/summary` | Counts by status and type, average feedback rating | Admin |
+| `GET` | `/admin/support/tickets` | Queue of all requests (`kind`, `status`, `search`, `page`, `page_size`) | Admin |
+| `GET` | `/admin/support/tickets/{id}` | A request with replies and status history | Admin |
+| `POST` | `/admin/support/tickets/{id}/replies` | Replies to the household, optionally changing the status | Admin |
+| `PUT` | `/admin/support/tickets/{id}/status` | Moves a request to `open`, `in_progress`, `resolved` or `closed` | Admin |
+
+### Admin-Managed Content
+
+The `content_items` collection holds three kinds of content that admins write and households read:
+
+- **Tips** (`tip`): general energy-saving habits, optionally tagged with an appliance category. Shown on the Savings Tips page next to the AI recommendations.
+- **FAQs** (`faq`): fixed question-and-answer pairs. Shown on the landing page and the AI Advisor page, labelled as official answers so they are never mistaken for AI-generated replies.
+- **Announcements** (`announcement`): banners at the top of household pages, with an `info`, `success` or `warning` style and an optional `starts_at` / `ends_at` window.
+
+New items are drafts until `is_published` is true, and `sort_order` controls display order (lowest first). `/content/{type}` is public and only ever returns published items, so drafts and scheduled announcements stay hidden.
+
+### Reference Data & Household Maintenance
+
+- **Common appliances** (`appliance_presets`): typical wattage and daily hours that households can pick when adding an appliance. Hiding a preset (`is_active: false`) removes it from the picker; appliances households already added are copies and never change.
+- **Electricity rates** (`electricity_rates`): one record per provider per start date (`effective_from`, `YYYY-MM-DD`), always in `PHP/kWh`. A rate applies until the provider's next rate starts, and its status (`upcoming`, `current`, `past`) uses the Philippine calendar date. Once a rate takes effect it is kept as history: only its notes can change and it can't be deleted. Households can apply a current rate to their own settings.
+- **Household data**: admins correct a household's appliances and bill history through the same services households use, scoped to that household's ID, so records can't move to another household or month. Correcting a month keeps the rate it was saved with.
+
+### Admin Reports
+
+Four reports cover household accounts only (admins are excluded), filtered by a month range of up to 24 months (default: the last six) and optionally one barangay/city:
+
+| Report | Rows | Source |
+|---|---|---|
+| `energy` | Per month: households with a bill, total kWh, total bills, averages per household | `monthly_energy` |
+| `users` | Per month: new household accounts and the running total | `users.created_at` |
+| `appliances` | Per category: households, appliances, average wattage, estimated kWh and share (current snapshot, no period) | active `appliances` |
+| `savings` | Per month: households analysed, analyses completed/failed, tips generated, estimated monthly savings | `saving_tip_sessions`, `saving_tips` |
+
+Months follow the Philippine calendar. Totals are computed from the same records as the rows, and the CSV export is written from the same report object, so its headers, rows and totals always match the screen.
+
+### System Settings, Security & Audit Log
+
+Settings live in one `system_settings` document (`id: "global"`), cached in Redis for 60 seconds and cleared on every change. Unknown fields are rejected, so settings can't be used to change roles.
+
+| Setting | Effect |
+|---|---|
+| `registration_open` | When false, `/auth/register` and creating a new account through Google sign-in return 403 |
+| `ai_features_enabled` | When false, `/agents/chat`, `/agents/chat/stream` and `/saving-tips/generate` return 503 |
+| `maintenance_mode`, `maintenance_message` | Households get 503 with the message on every route except `/auth/*`; admins are unaffected |
+| `login_lockout_enabled`, `login_max_attempts` (3–20), `login_lockout_minutes` (1–1440) | Failed sign-ins per email are counted in Redis; reaching the limit returns 429 until the lock expires |
+
+**Sign everyone out** revokes every refresh token except the acting admin's and saves `sessions_revoked_before`. Access tokens now carry `iat`, and any token issued before that time gets 401, so sessions end immediately rather than when the 15-minute access token expires. The acting admin's client refreshes silently.
+
+**Audit log** (`audit_logs`, kept for a year): every admin action across accounts, content, appliances & rates, household data, settings and backups, plus automatic sign-in locks. Summaries are written by the app and never include passwords, codes, tokens or keys.
+
+**Backups**: MongoDB Atlas free clusters (M0) have no automatic backups. Take one with `mongodump`, then record it under System → Status & backups so the team can see when the last one was made.
+
+### Help & Support
+
+Household feedback and inquiries are `support_tickets`. Each ticket stores the household's message and, inside the same document, the admin replies and every status change (`history`), so a reply can never be separated from the inquiry it answers. Households only ever read their own tickets (another household's ticket returns 404) and see replies signed with the admin's first name, never their email. A household can send at most 5 requests per hour. Deleting an account deletes its tickets.
+
+### Roles & Admin Access
+
+- Every user has a `role`: `user` (household, the default) or `admin`. Accounts created before roles existed have no `role` field and are treated as `user`.
+- `get_current_admin` guards every `/admin/*` route and returns `403` for household accounts.
+- Suspended accounts (`is_active: false`) get `403 This account has been suspended` on login and on every request, and their refresh tokens are revoked.
+- Admins cannot change their own role, suspend themselves or delete themselves, so the admin area can't be locked out by accident.
+
+**Creating the first admin.** Only admins can change roles in the app, so promote the first one from the command line. Register the account normally, point `.env` at the target database, then run:
+
+```bash
+python -m app.scripts.make_admin someone@example.com          # grant admin
+python -m app.scripts.make_admin someone@example.com --revoke # back to household user
+```
+
+Alternatively, set `role: "admin"` on the user's document in MongoDB Atlas. The change applies on the user's next login (or within 15 minutes, when the Redis user cache expires).
 
 ---
 
