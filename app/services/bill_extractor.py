@@ -56,19 +56,19 @@ class BillExtractor:
         """Send the file to Gemini and return the structured reading"""
         if not self.api_key or not self.model:
             raise BillReaderUnavailable("Gemini is not configured")
-        client = genai.Client(
-            api_key=self.api_key, http_options=types.HttpOptions(timeout=READ_TIMEOUT_MS)
-        )
         try:
-            response = await client.aio.models.generate_content(
-                model=self.model,
-                contents=[types.Part.from_bytes(data=content, mime_type=mime_type), EXTRACTION_PROMPT],
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=BillReading,
-                    temperature=0,
-                ),
-            )
+            async with genai.Client(
+                api_key=self.api_key, http_options=types.HttpOptions(timeout=READ_TIMEOUT_MS)
+            ).aio as client:
+                response = await client.models.generate_content(
+                    model=self.model,
+                    contents=[types.Part.from_bytes(data=content, mime_type=mime_type), EXTRACTION_PROMPT],
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=BillReading,
+                        temperature=0,
+                    ),
+                )
         except Exception as exc:  # pylint: disable=broad-except
             logger.warning("Bill reader request failed: %s", type(exc).__name__)
             raise BillReaderUnavailable(str(exc)) from exc

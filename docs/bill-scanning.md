@@ -17,7 +17,7 @@ Households scan a photo or PDF of their electricity bill. Gemini reads it, the h
   - A photo that isn't a bill returns 422 "doesn't look like an electricity bill".
   - A bill with no readable details returns 422 "couldn't read the details".
   - An AI outage returns 503.
-  
+
   Each message suggests entering the details by hand.
 - **Limits:** 10 scans per household per hour. Scanning also follows the admin **AI features** switch; typing a bill in still works when AI is off.
 - **Missing provider:** if the bill doesn't show one, it is taken from **My Household** and marked for checking.

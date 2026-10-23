@@ -326,6 +326,22 @@ def test_replace_existing_month():
     mock_bill_repo.create.assert_not_called()
 
 
+def test_concurrent_month_save_still_requires_confirmation():
+    """A racing insert returns the same confirmation flow, without overwriting history."""
+    from pymongo.errors import DuplicateKeyError
+
+    existing = make_bill("2026-10", 199, 2700, "concurrent-bill")
+    mock_bill_repo.get_by_month.side_effect = [None, existing]
+    mock_bill_repo.create.side_effect = DuplicateKeyError("same household and month")
+
+    response = client.post("/bills", json=REVIEWED)
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["existing_bill_id"] == "concurrent-bill"
+    mock_bill_repo.replace.assert_not_called()
+    mock_energy_repo.upsert_trend.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "changes",
     [
@@ -397,3 +413,41 @@ def test_cannot_delete_another_households_bill():
 def test_sniff_file_type(content, expected):
     """The real file type comes from its contents, not its name"""
     assert sniff_file_type(content) == expected
+
+
+def test_gemini_adapter_sends_inline_file_and_closes_client():
+    """Exercise the real adapter without a provider request or credentials."""
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from app.services.bill_extractor import BillExtractor
+
+    aio = MagicMock()
+    aio.__aenter__ = AsyncMock(return_value=aio)
+    aio.__aexit__ = AsyncMock(return_value=None)
+    aio.models.generate_content = AsyncMock(return_value=SimpleNamespace(parsed=SAMPLE_READING))
+    with patch('app.services.bill_extractor.genai.Client', return_value=SimpleNamespace(aio=aio)):
+        result = asyncio.run(BillExtractor('synthetic-key', 'synthetic-model').read(PNG, 'image/png'))
+    assert result == SAMPLE_READING
+    args = aio.models.generate_content.call_args.kwargs
+    assert args['contents'][0].inline_data.data == PNG
+    assert args['contents'][0].inline_data.mime_type == 'image/png'
+    assert args['config'].response_schema is BillReading
+    aio.__aexit__.assert_awaited_once()
+
+
+def test_gemini_adapter_closes_client_on_failure():
+    """An unavailable reader releases its connection and returns a controlled error."""
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from app.services.bill_extractor import BillExtractor
+
+    aio = MagicMock()
+    aio.__aenter__ = AsyncMock(return_value=aio)
+    aio.__aexit__ = AsyncMock(return_value=None)
+    aio.models.generate_content = AsyncMock(side_effect=TimeoutError('Synthetic timeout'))
+    with patch('app.services.bill_extractor.genai.Client', return_value=SimpleNamespace(aio=aio)):
+        with pytest.raises(BillReaderUnavailable):
+            asyncio.run(BillExtractor('synthetic-key', 'synthetic-model').read(PNG, 'image/png'))
+    aio.__aexit__.assert_awaited_once()

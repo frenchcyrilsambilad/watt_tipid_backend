@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, cast
 
 from fastapi import HTTPException, status
+from pymongo.errors import DuplicateKeyError
 
 from app.database.models import BillInDB
 from app.database.redis import redis_client
@@ -228,7 +229,20 @@ class BillService:
             bill = BillInDB(**{**existing.model_dump(), **fields})
         else:
             bill = BillInDB(id=str(uuid.uuid4()), user_id=user.id, created_at=now, **fields)
-            self.bill_repo.create(bill)
+            try:
+                self.bill_repo.create(bill)
+            except DuplicateKeyError as exc:
+                # Another request may have saved this month after our initial lookup.
+                concurrent = self.bill_repo.get_by_month(user.id, billing_month)
+                if concurrent is None:
+                    raise
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "message": f"You already saved a bill for {data.billing_period_end:%B %Y}.",
+                        "existing_bill_id": concurrent.id,
+                    },
+                ) from exc
 
         # The dashboard's monthly trend reads monthly_energy, so the bill becomes that month's record
         self.energy_repo.upsert_trend(
