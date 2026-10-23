@@ -21,6 +21,7 @@ electricity_rates_collection: Collection = database["electricity_rates"]
 system_settings_collection: Collection = database["system_settings"]
 audit_logs_collection: Collection = database["audit_logs"]
 support_tickets_collection: Collection = database["support_tickets"]
+bills_collection: Collection = database["bills"]
 
 # Create partial unique index on google_id field for Google-linked accounts
 users_collection.create_index(
@@ -67,3 +68,6 @@ audit_logs_collection.create_index([("category", 1), ("created_at", -1)])
 # Support tickets: a household's own list, and the admin queue by status
 support_tickets_collection.create_index([("user_id", 1), ("created_at", -1)])
 support_tickets_collection.create_index([("status", 1), ("updated_at", -1)])
+
+# One bill per household per billing month
+bills_collection.create_index([("user_id", 1), ("billing_month", -1)], unique=True)

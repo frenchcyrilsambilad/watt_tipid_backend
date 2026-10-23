@@ -17,6 +17,7 @@ from app.dependencies.repositories import (
     get_system_settings_repository,
     get_audit_log_repository,
     get_support_ticket_repository,
+    get_bill_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -31,6 +32,7 @@ from app.repositories.report import ReportRepository
 from app.repositories.system_settings import SystemSettingsRepository
 from app.repositories.audit_log import AuditLogRepository
 from app.repositories.support_ticket import SupportTicketRepository
+from app.repositories.bill import BillRepository
 
 from app.services.auth_service import AuthService
 from app.services.appliance_service import ApplianceService
@@ -47,6 +49,8 @@ from app.services.admin_household_service import AdminHouseholdService
 from app.services.report_service import ReportService
 from app.services.system_settings_service import SystemSettingsService
 from app.services.support_service import SupportService
+from app.services.bill_service import BillService
+from app.services.bill_extractor import BillExtractor
 from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -146,6 +150,7 @@ def get_admin_user_service(
     session_repo: SavingTipSessionRepository = Depends(get_saving_tip_session_repository),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
     ticket_repo: SupportTicketRepository = Depends(get_support_ticket_repository),
+    bill_repo: BillRepository = Depends(get_bill_repository),
 ) -> AdminUserService:
     """Dependency provider for AdminUserService"""
     return AdminUserService(
@@ -157,6 +162,7 @@ def get_admin_user_service(
         session_repo,
         audit_repo,
         ticket_repo,
+        bill_repo,
     )
 
 
@@ -212,3 +218,18 @@ def get_support_service(
 ) -> SupportService:
     """Dependency provider for SupportService"""
     return SupportService(ticket_repo, audit_repo)
+
+
+def get_bill_extractor() -> BillExtractor:
+    """Dependency provider for the AI bill reader"""
+    return BillExtractor()
+
+
+def get_bill_service(
+    bill_repo: BillRepository = Depends(get_bill_repository),
+    energy_repo: MonthlyEnergyRepository = Depends(get_monthly_energy_repository),
+    user_repo: UserRepository = Depends(get_user_repository),
+    extractor: BillExtractor = Depends(get_bill_extractor),
+) -> BillService:
+    """Dependency provider for BillService"""
+    return BillService(bill_repo, energy_repo, user_repo, extractor)
