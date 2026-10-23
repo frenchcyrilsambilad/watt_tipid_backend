@@ -13,6 +13,7 @@ from app.core.security import hash_password
 from app.database.models import AuditCategory, UserInDB, UserRole
 from app.repositories.audit_log import AuditLogRepository
 from app.repositories.support_ticket import SupportTicketRepository
+from app.repositories.bill import BillRepository
 from app.database.redis import redis_client
 from app.repositories.appliance import ApplianceRepository
 from app.repositories.monthly_energy import MonthlyEnergyRepository
@@ -69,6 +70,7 @@ class AdminUserService:
         session_repo: SavingTipSessionRepository,
         audit_repo: AuditLogRepository,
         ticket_repo: SupportTicketRepository,
+        bill_repo: BillRepository,
     ):
         self.user_repo = user_repo
         self.token_repo = token_repo
@@ -78,6 +80,7 @@ class AdminUserService:
         self.session_repo = session_repo
         self.audit = audit_repo
         self.ticket_repo = ticket_repo
+        self.bill_repo = bill_repo
 
     @staticmethod
     def _to_response(user: UserInDB) -> AdminUserResponse:
@@ -253,6 +256,7 @@ class AdminUserService:
         self.energy_repo.delete_all_by_user(user_id)
         self.token_repo.delete_all_by_user(user_id)
         self.ticket_repo.delete_all_by_user(user_id)
+        self.bill_repo.delete_all_by_user(user_id)
         self.user_repo.delete_user(user_id)
         await self._clear_cached_user(user_id)
         logger.info("Admin %s deleted user %s and their records", admin.id, user_id)

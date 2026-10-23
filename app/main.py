@@ -32,6 +32,7 @@ from app.routers import (
     system,
     support,
     admin_support,
+    bills,
     household,
 )
 from app.database.redis import redis_client
@@ -84,6 +85,7 @@ app.include_router(admin_system.router)
 app.include_router(system.router)
 app.include_router(support.router)
 app.include_router(admin_support.router)
+app.include_router(bills.router)
 
 
 # LoggingContextMiddleware wraps RateLimitMiddleware

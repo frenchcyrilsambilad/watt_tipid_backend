@@ -499,3 +499,38 @@ class SupportTicketInDB(BaseModel):
     updated_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc), description="UTC update time"
     )
+
+
+class BillSource(str, Enum):
+    """Enum representing how a bill's details were entered."""
+
+    SCANNED = "scanned"
+    MANUAL = "manual"
+
+
+class BillInDB(BaseModel):
+    """Pydantic model representing a MongoDB document in the bills collection.
+
+    Only the reviewed bill details are stored. The uploaded photo or PDF is read
+    in memory and never saved, because bills carry names, addresses and account numbers.
+    """
+
+    id: str = Field(..., description="Unique bill UUIDv4 string")
+    user_id: str = Field(..., description=USER_ID_DESC)
+    provider: str = Field(..., description="Distribution utility, e.g. Visayan Electric (VECO)")
+    billing_period_start: str = Field(..., description="First day of the billing period (YYYY-MM-DD)")
+    billing_period_end: str = Field(..., description="Last day of the billing period (YYYY-MM-DD)")
+    billing_month: str = Field(..., description="YYYY-MM of the period end; one bill per month")
+    kwh: float = Field(..., description="Total kWh used in the period")
+    amount_due_php: float = Field(..., description="Total amount due in PHP")
+    due_date: str = Field(..., description="Payment due date (YYYY-MM-DD)")
+    source: BillSource = Field(..., description="scanned (AI-read) or manual")
+    edited_fields: List[str] = Field(
+        default_factory=list, description="Fields the household corrected after scanning"
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description=CREATED_AT_DESC
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), description="UTC update time"
+    )
