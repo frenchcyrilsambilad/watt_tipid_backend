@@ -134,6 +134,10 @@ class ApplianceInDB(BaseModel):
     category: str = Field(..., description="Appliance category")
     wattage_watts: float = Field(..., description="Wattage rating")
     daily_usage_hours: float = Field(..., description="Daily run hours")
+    quantity: int = Field(
+        default=1, gt=0, strict=True,
+        description="Number of identical units; missing legacy values mean one unit",
+    )
     icon: Optional[str] = Field(
         default="plug",
         deprecated=True,
@@ -225,6 +229,9 @@ class SavingTipInDB(BaseModel):
     )
     appliance_daily_usage_hours: float = Field(
         ..., description="Snapshot of appliance daily usage in hours"
+    )
+    appliance_quantity: int = Field(
+        default=1, gt=0, strict=True, description="Snapshot of identical appliance units"
     )
     appliance_monthly_kwh: float = Field(
         ..., description="Snapshot of appliance projected monthly kWh"

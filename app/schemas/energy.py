@@ -3,7 +3,7 @@ Energy and Appliance schemas/DTOs
 """
 
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from app.database.models import ApplianceInDB
 
 
@@ -23,6 +23,9 @@ class ApplianceCreate(BaseModel):
     )
     daily_usage_hours: float = Field(
         ..., gt=0, le=24, description="Average run hours per day"
+    )
+    quantity: int = Field(
+        default=1, gt=0, strict=True, description="Positive whole number of identical units"
     )
     icon: Optional[str] = Field(
         "plug",
@@ -48,6 +51,18 @@ class ApplianceUpdate(BaseModel):
         description="[DEPRECATED] Legacy icon identifier string",
     )
     is_active: Optional[bool] = Field(None, description="Toggle active status")
+    quantity: Optional[int] = Field(
+        default=None, gt=0, strict=True,
+        description="Positive whole number of units; omit to keep the saved value",
+    )
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def quantity_cannot_be_null(cls, value):
+        """Omission preserves quantity; an explicit null is not a quantity."""
+        if value is None:
+            raise ValueError("quantity must be a positive whole number")
+        return value
 
 
 class ApplianceResponse(ApplianceInDB):
@@ -97,7 +112,13 @@ class EnergySummaryResponse(BaseModel):
     total_monthly_kwh: float = Field(
         ..., description="Total monthly energy consumption in kWh"
     )
-    appliance_count: int = Field(..., description="Number of active appliances")
+    appliance_count: int = Field(..., description="Number of active appliance records")
+    appliance_unit_count: int = Field(
+        default=0, ge=0, description="Total identical units across active appliance records"
+    )
+    estimation_days: int = Field(
+        default=30, description="Usage days assumed by the monthly projection"
+    )
     electricity_rate_php_kwh: float = Field(
         ..., description="Electricity rate in PHP/kWh used for estimate"
     )

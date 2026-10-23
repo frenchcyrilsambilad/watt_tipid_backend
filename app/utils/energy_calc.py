@@ -20,14 +20,22 @@ from app.schemas.energy import ApplianceResponse
 #   k ≈ 0.0015445 (rounded to 0.00154)
 # TODO: move to config.py
 SCORE_DECAY_RATE = 0.00154
+DEFAULT_ESTIMATION_DAYS = 30
 
 
-def calculate_appliance_kwh(wattage_watts: float, daily_usage_hours: float) -> float:
+def calculate_appliance_kwh(
+    wattage_watts: float,
+    daily_usage_hours: float,
+    quantity: int = 1,
+    usage_days: float = DEFAULT_ESTIMATION_DAYS,
+) -> float:
     """
     Calculate the monthly kWh of an appliance with full precision.
-    Formula: (wattage_watts * daily_usage_hours * 30) / 1000
+    Formula: watts / 1000 * quantity * hours per unit per day * usage days.
+    Monthly projections assume 30 days; callers can calculate another period.
+    Keep full precision until the response/display boundary.
     """
-    return (wattage_watts * daily_usage_hours * 30.0) / 1000.0
+    return (wattage_watts * daily_usage_hours * quantity * usage_days) / 1000.0
 
 
 def calculate_saving_score(total_kwh: float) -> float:
@@ -67,7 +75,7 @@ def calculate_category_shares(
     for app in appliances:
         wattage = app.wattage_watts
         usage = app.daily_usage_hours
-        kwh = calculate_appliance_kwh(wattage, usage)
+        kwh = calculate_appliance_kwh(wattage, usage, app.quantity)
         category = app.category
 
         shares[category] = shares.get(category, 0.0) + kwh

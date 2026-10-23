@@ -6,13 +6,13 @@ import time
 import logging
 import inspect
 
-from typing import List
+from typing import Annotated, List
 from collections.abc import Callable
 from functools import wraps
 from langchain_core.tools import tool, BaseTool
 
 from fastapi import HTTPException
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from app.services.appliance_service import ApplianceService
 from app.services.dashboard_service import DashboardService
 from app.services.web_search_service import WebSearchService
@@ -152,6 +152,7 @@ def create_add_user_appliance_tool(
         category: str,
         wattage_watts: float,
         daily_usage_hours: float,
+        quantity: Annotated[int, Field(strict=True, gt=0)] = 1,
     ) -> AgentToolResult[ApplianceResponse]:
         """
         Register a new appliance for the authenticated user.
@@ -161,6 +162,7 @@ def create_add_user_appliance_tool(
         - category: One of 'Kitchen', 'Cooling', 'Entertainment', 'Laundry', 'Lighting', 'Devices', 'Other'
         - wattage_watts: Power rating in watts (must be > 0)
         - daily_usage_hours: Average hours used per day (must be > 0 and <= 24)
+        - quantity: Positive whole number of identical units (defaults to 1)
         """
         try:
             payload = ApplianceCreate(
@@ -168,6 +170,7 @@ def create_add_user_appliance_tool(
                 category=category,
                 wattage_watts=wattage_watts,
                 daily_usage_hours=daily_usage_hours,
+                quantity=quantity,
                 icon="plug",
             )
             created = appliance_service.create_appliance(user_id, payload)
@@ -203,11 +206,13 @@ def create_update_user_appliance_tool(
         wattage_watts: float | None = None,
         daily_usage_hours: float | None = None,
         is_active: bool | None = None,
+        quantity: Annotated[int, Field(strict=True, gt=0)] | None = None,
     ) -> AgentToolResult[ApplianceResponse]:
         """
         Update an existing appliance for the authenticated user.
         Requires appliance_id (UUID string).
-        Optional fields to update: name, category, wattage_watts, daily_usage_hours, is_active.
+        Optional fields: name, category, wattage_watts, daily_usage_hours, is_active, quantity.
+        Quantity is a positive whole number; omit it to preserve the saved count.
         """
         try:
             payload = ApplianceUpdate(
@@ -217,6 +222,7 @@ def create_update_user_appliance_tool(
                 daily_usage_hours=daily_usage_hours,
                 icon=None,
                 is_active=is_active,
+                **({"quantity": quantity} if quantity is not None else {}),
             )
             updated = appliance_service.update_appliance(user_id, appliance_id, payload)
             return AgentToolResult[ApplianceResponse](
