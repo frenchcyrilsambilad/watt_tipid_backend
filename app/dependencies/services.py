@@ -18,6 +18,8 @@ from app.dependencies.repositories import (
     get_audit_log_repository,
     get_support_ticket_repository,
     get_bill_repository,
+    get_conversation_repository,
+    get_challenge_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -33,6 +35,10 @@ from app.repositories.system_settings import SystemSettingsRepository
 from app.repositories.audit_log import AuditLogRepository
 from app.repositories.support_ticket import SupportTicketRepository
 from app.repositories.bill import BillRepository
+from app.repositories.conversation import ConversationRepository
+from app.repositories.challenge import ChallengeRepository
+from app.services.conversation_service import ConversationService
+from app.services.challenge_service import ChallengeService
 
 from app.services.auth_service import AuthService
 from app.services.appliance_service import ApplianceService
@@ -151,6 +157,8 @@ def get_admin_user_service(
     audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
     ticket_repo: SupportTicketRepository = Depends(get_support_ticket_repository),
     bill_repo: BillRepository = Depends(get_bill_repository),
+    conversation_repo: ConversationRepository = Depends(get_conversation_repository),
+    challenge_repo: ChallengeRepository = Depends(get_challenge_repository),
 ) -> AdminUserService:
     """Dependency provider for AdminUserService"""
     return AdminUserService(
@@ -163,7 +171,22 @@ def get_admin_user_service(
         audit_repo,
         ticket_repo,
         bill_repo,
+        conversation_repo,
+        challenge_repo,
     )
+
+
+def get_conversation_service(
+    repo: ConversationRepository = Depends(get_conversation_repository),
+) -> ConversationService:
+    return ConversationService(repo)
+
+
+def get_challenge_service(
+    repo: ChallengeRepository = Depends(get_challenge_repository),
+    bills: BillRepository = Depends(get_bill_repository),
+) -> ChallengeService:
+    return ChallengeService(repo, bills)
 
 
 def get_content_service(

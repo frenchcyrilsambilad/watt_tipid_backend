@@ -3,7 +3,8 @@ Agent request and response schemas
 """
 
 from typing import Annotated, Literal, Union, TypedDict, Generic, TypeVar
-from pydantic import BaseModel, ConfigDict, Field
+from uuid import UUID
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 T = TypeVar("T")
 
@@ -60,10 +61,19 @@ class ChatRequest(BaseModel):
     Chat request schema
     """
 
-    message: str = Field(..., min_length=1, description="User prompt or question")
+    model_config = ConfigDict(str_strip_whitespace=True)
+    message: str = Field(..., min_length=1, max_length=5000, description="User prompt or question")
     history: list[ChatHistoryMessage] = Field(
-        default_factory=list, description="Prior client-provided conversation history"
+        default_factory=list, max_length=20, description="Prior client-provided conversation history"
     )
+    conversation_id: UUID | None = None
+    request_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def persistent_ids_together(self):
+        if (self.conversation_id is None) != (self.request_id is None):
+            raise ValueError("Provide both conversation_id and request_id for saved chat")
+        return self
 
 
 class ChatResponse(BaseModel):
@@ -72,6 +82,8 @@ class ChatResponse(BaseModel):
     """
 
     message: str = Field(..., description="Assistant response content")
+    conversation_id: str | None = None
+    request_id: str | None = None
 
 
 class GeminiContentBlock(BaseModel):
@@ -140,6 +152,8 @@ class StreamCompleteEvent(BaseModel):
     """Event emitted when streaming completes successfully"""
 
     type: Literal["complete"] = "complete"
+    conversation_id: str | None = None
+    request_id: str | None = None
 
 
 AgentStreamEvent = Annotated[

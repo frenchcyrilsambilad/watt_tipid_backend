@@ -276,7 +276,6 @@ class AgentService:
         """
         Process user message via LangChain and Gemini model with tools
         """
-        logger.info("AgentService.chat: User Prompt: %r", user_message)
 
         ctx = self._prepare_context(user_id, user_name, user_message, history)
         tool_executor = ToolExecutor(ctx.tools)
@@ -305,7 +304,6 @@ class AgentService:
                 raise AgentServiceError("Failed to generate AI response.")
 
             text_content = self._extract_message_text(response)
-            logger.info("AgentService.chat: Assistant Reply: %r", text_content)
             return ChatResponse(message=text_content)
         except Exception as e:
             logger.exception("Error invoking Gemini model in AgentService: %s", str(e))
@@ -321,7 +319,6 @@ class AgentService:
         """
         Process user message via LangChain and Gemini model with tools, streaming typed SSE events.
         """
-        logger.info("AgentService.stream_chat: User Prompt: %r", user_message)
 
         try:
             # Phase 1: Context Preparation & Initial UX Events
