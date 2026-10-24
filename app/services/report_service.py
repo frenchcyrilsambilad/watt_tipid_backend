@@ -215,7 +215,9 @@ class ReportService:
 
         def kwh(items: Records) -> float:
             return fsum(
-                calculate_appliance_kwh(float(a["wattage_watts"]), float(a["daily_usage_hours"]))
+                calculate_appliance_kwh(
+                    float(a["wattage_watts"]), float(a["daily_usage_hours"]), a.get("quantity", 1)
+                )
                 for a in items
             )
 

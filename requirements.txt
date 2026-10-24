@@ -36,6 +36,7 @@ python-multipart==0.0.31
 
 # Testing & Development
 pytest==9.0.3
+mongomock==4.3.0
 mypy==2.3.0
 
 # Type Stubs

@@ -51,6 +51,7 @@ from app.utils.household_snapshot import (
     generate_household_snapshot_version,
     format_cooldown_time_remaining,
 )
+from app.utils.energy_calc import calculate_appliance_kwh
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,7 @@ class SavingTipService:
             appliance_category=tip.appliance_category,
             appliance_wattage_watts=tip.appliance_wattage_watts,
             appliance_daily_usage_hours=tip.appliance_daily_usage_hours,
+            appliance_quantity=tip.appliance_quantity,
             appliance_monthly_kwh=tip.appliance_monthly_kwh,
             title=tip.title,
             description=tip.description,
@@ -165,7 +167,7 @@ class SavingTipService:
         )
 
         total_monthly_kwh = sum(
-            (app.wattage_watts / 1000.0) * app.daily_usage_hours * 30.0
+            calculate_appliance_kwh(app.wattage_watts, app.daily_usage_hours, app.quantity)
             for app in active_appliances
         )
         total_monthly_cost = total_monthly_kwh * electricity_rate
@@ -401,10 +403,10 @@ class SavingTipService:
         """Generate structured LLM prompt listing active appliances and electricity rate."""
         appliance_lines = []
         for app in context.active_appliances:
-            monthly_kwh = (app.wattage_watts * app.daily_usage_hours * 30.0) / 1000.0
+            monthly_kwh = calculate_appliance_kwh(app.wattage_watts, app.daily_usage_hours, app.quantity)
             appliance_lines.append(
                 f"- Appliance ID: {app.id} | Name: {app.name} | Category: {app.category} | "
-                f"Wattage: {app.wattage_watts}W "
+                f"Wattage per unit: {app.wattage_watts}W | Quantity: {app.quantity} "
                 f"| Daily Usage: {app.daily_usage_hours} hrs/day | "
                 f"Monthly Consumption: {monthly_kwh:.1f} kWh/month"
             )
@@ -496,9 +498,9 @@ class SavingTipService:
         ):
             return []
 
-        target_monthly_kwh = (
-            target_app.wattage_watts * target_app.daily_usage_hours * 30.0
-        ) / 1000.0
+        target_monthly_kwh = calculate_appliance_kwh(
+            target_app.wattage_watts, target_app.daily_usage_hours, target_app.quantity
+        )
 
         tips: List[SavingTipInDB] = []
         for item in app_eval.tips:
@@ -576,7 +578,9 @@ class SavingTipService:
             target_app.daily_usage_hours,
         )
         recommended_reduction = clamped_reduction
-        kwh_saved = (target_app.wattage_watts / 1000.0) * clamped_reduction * 30.0
+        kwh_saved = calculate_appliance_kwh(
+            target_app.wattage_watts, clamped_reduction, target_app.quantity
+        )
         savings = round(kwh_saved * electricity_rate, 2)
         estimated_monthly_savings = max(0.0, savings)
 
@@ -653,6 +657,7 @@ class SavingTipService:
             appliance_category=target_app.category,
             appliance_wattage_watts=target_app.wattage_watts,
             appliance_daily_usage_hours=target_app.daily_usage_hours,
+            appliance_quantity=target_app.quantity,
             appliance_monthly_kwh=target_monthly_kwh,
             title=item.title.strip(),
             description=item.description.strip(),

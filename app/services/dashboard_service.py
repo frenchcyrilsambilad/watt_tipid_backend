@@ -19,6 +19,7 @@ from app.utils.energy_calc import (
     calculate_saving_score,
     map_score_status,
     calculate_category_shares,
+    DEFAULT_ESTIMATION_DAYS,
 )
 
 
@@ -59,10 +60,11 @@ class DashboardService:
                 category=app.category,
                 wattage_watts=app.wattage_watts,
                 daily_usage_hours=app.daily_usage_hours,
+                quantity=app.quantity,
                 icon=app.icon,
                 is_active=app.is_active,
                 monthly_kwh=calculate_appliance_kwh(
-                    app.wattage_watts, app.daily_usage_hours
+                    app.wattage_watts, app.daily_usage_hours, app.quantity
                 ),
                 created_at=app.created_at,
                 updated_at=app.updated_at,
@@ -110,6 +112,8 @@ class DashboardService:
             estimated_monthly_cost=round(estimated_cost, 2),
             total_monthly_kwh=round(total_kwh, 2),
             appliance_count=len(appliances),
+            appliance_unit_count=sum(app.quantity for app in appliances),
+            estimation_days=DEFAULT_ESTIMATION_DAYS,
             electricity_rate_php_kwh=round(rate, 2),
             energy_saving_score=int(round(saving_score)),
             score_status=status_tag,

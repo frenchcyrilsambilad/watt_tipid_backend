@@ -10,7 +10,7 @@ def serialize_appliance_snapshot(appliance: ApplianceInDB) -> Tuple[Any, ...]:
     Single source of truth helper defining the tuple of all AI-relevant properties
     of an appliance that influence recommendations.
     """
-    return (
+    snapshot = (
         appliance.id,
         appliance.name,
         appliance.category,
@@ -18,6 +18,8 @@ def serialize_appliance_snapshot(appliance: ApplianceInDB) -> Tuple[Any, ...]:
         float(appliance.daily_usage_hours),
         bool(appliance.is_active),
     )
+    # Preserve previously stored versions for all legacy/single-unit records.
+    return snapshot if appliance.quantity == 1 else snapshot + (appliance.quantity,)
 
 
 def generate_household_snapshot_version(appliances: List[ApplianceInDB]) -> str:

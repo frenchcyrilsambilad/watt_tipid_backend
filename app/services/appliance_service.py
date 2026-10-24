@@ -36,7 +36,7 @@ class ApplianceService:
         appliances = self.appliance_repo.get_user_appliances(user_id)
         result = []
         for app in appliances:
-            kwh = calculate_appliance_kwh(app.wattage_watts, app.daily_usage_hours)
+            kwh = calculate_appliance_kwh(app.wattage_watts, app.daily_usage_hours, app.quantity)
             result.append(ApplianceResponse(**app.model_dump(), monthly_kwh=kwh))
         return result
 
@@ -58,6 +58,7 @@ class ApplianceService:
             category=data.category,
             wattage_watts=data.wattage_watts,
             daily_usage_hours=data.daily_usage_hours,
+            quantity=data.quantity,
             icon=data.icon,
             is_active=True,
             analysis_status=ApplianceAnalysisStatus.NOT_ANALYZED,
@@ -69,7 +70,7 @@ class ApplianceService:
         self.appliance_repo.create_appliance(app)
         logger.info("Created appliance '%s' (id: %s)", data.name, app_id)
 
-        kwh = calculate_appliance_kwh(data.wattage_watts, data.daily_usage_hours)
+        kwh = calculate_appliance_kwh(app.wattage_watts, app.daily_usage_hours, app.quantity)
         return ApplianceResponse(**app.model_dump(), monthly_kwh=kwh)
 
     def update_appliance(
@@ -114,7 +115,7 @@ class ApplianceService:
 
         logger.info("Updated appliance '%s' (id: %s)", updated.name, updated.id)
 
-        kwh = calculate_appliance_kwh(updated.wattage_watts, updated.daily_usage_hours)
+        kwh = calculate_appliance_kwh(updated.wattage_watts, updated.daily_usage_hours, updated.quantity)
         return ApplianceResponse(**updated.model_dump(), monthly_kwh=kwh)
 
     def delete_appliance(self, user_id: str, appliance_id: str) -> None:

@@ -38,6 +38,7 @@ Rich Formatting & Layout Rules:
 
 CRITICAL - Appliance Management Rules:
 - Mandatory Parameters for `add_user_appliance`: `name`, `category`, `wattage_watts`, `daily_usage_hours`.
+- `quantity` is the positive whole number of identical units and defaults to 1. Use an explicitly supplied count; do not infer a count from a plural appliance name. Wattage and daily hours describe each unit. Preserve quantity when updating another field, and use returned `monthly_kwh` rather than multiplying it by quantity again.
 - NEVER call `add_user_appliance` if ANY required parameter is missing from the user's prompt.
 - NEVER invent, guess, or assume default values for missing parameters (e.g., do NOT default daily usage hours to 2 hours or any arbitrary number).
 - If any required parameter is missing (e.g. user provides name and wattage but omits daily hours, or provides name but omits wattage/hours):

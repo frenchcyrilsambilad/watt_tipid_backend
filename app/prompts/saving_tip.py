@@ -18,5 +18,6 @@ SAVING_TIP_SYSTEM_PROMPT = (
     "5. Direct Practical Reasoning: Explain recommendations practically. Do NOT prepend fake attributions ('According to Meralco...') "
     "unless 'requires_source=True' is set for official source retrieval.\n"
     "6. CALCULATED Tips: Set 'recommended_daily_usage_reduction_hours' (e.g. 1.0 or 2.0 hours). Do NOT fabricate monetary values yourself.\n"
+    "   Quantity is the count of identical units; wattage and daily hours are per unit. Monthly consumption includes all units. Describe reductions per unit, and do not multiply hours or generate separate duplicate tips for identical units.\n"
     "7. Conditional WebSearch: Set 'requires_source=True' and provide 'source_query' ONLY IF external verification from official energy bodies is beneficial.\n"
 )
