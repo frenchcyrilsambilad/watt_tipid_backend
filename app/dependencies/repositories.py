@@ -16,6 +16,8 @@ from app.database.mongodb import (
     audit_logs_collection,
     support_tickets_collection,
     bills_collection,
+    conversations_collection,
+    challenges_collection,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -31,6 +33,8 @@ from app.repositories.system_settings import SystemSettingsRepository
 from app.repositories.audit_log import AuditLogRepository
 from app.repositories.support_ticket import SupportTicketRepository
 from app.repositories.bill import BillRepository
+from app.repositories.conversation import ConversationRepository
+from app.repositories.challenge import ChallengeRepository
 
 
 def get_user_repository() -> UserRepository:
@@ -107,3 +111,11 @@ def get_support_ticket_repository() -> SupportTicketRepository:
 def get_bill_repository() -> BillRepository:
     """Dependency provider for BillRepository"""
     return BillRepository(bills_collection)
+
+
+def get_conversation_repository() -> ConversationRepository:
+    return ConversationRepository(conversations_collection)
+
+
+def get_challenge_repository() -> ChallengeRepository:
+    return ChallengeRepository(challenges_collection)

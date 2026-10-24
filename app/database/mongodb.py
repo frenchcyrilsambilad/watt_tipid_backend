@@ -22,6 +22,8 @@ system_settings_collection: Collection = database["system_settings"]
 audit_logs_collection: Collection = database["audit_logs"]
 support_tickets_collection: Collection = database["support_tickets"]
 bills_collection: Collection = database["bills"]
+conversations_collection: Collection = database["conversations"]
+challenges_collection: Collection = database["savings_challenges"]
 
 # Create partial unique index on google_id field for Google-linked accounts
 users_collection.create_index(
@@ -71,3 +73,12 @@ support_tickets_collection.create_index([("status", 1), ("updated_at", -1)])
 
 # One bill per household per billing month
 bills_collection.create_index([("user_id", 1), ("billing_month", -1)], unique=True)
+
+conversations_collection.create_index("id", unique=True)
+conversations_collection.create_index([("user_id", 1), ("deleted", 1), ("updated_at", -1)])
+challenges_collection.create_index("id", unique=True)
+challenges_collection.create_index([("user_id", 1), ("request_id", 1)], unique=True)
+challenges_collection.create_index(
+    "user_id", unique=True, partialFilterExpression={"is_open": True}, name="one_open_challenge",
+)
+challenges_collection.create_index([("user_id", 1), ("started_at", -1)])
