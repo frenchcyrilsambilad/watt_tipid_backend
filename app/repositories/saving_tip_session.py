@@ -26,6 +26,14 @@ class SavingTipSessionRepository:
         doc = self.collection.find_one({"user_id": user_id}, sort=[("started_at", -1)])
         return self._to_model(doc)
 
+    def get_for_user(self, session_id: str, user_id: str) -> Optional[SavingTipSessionInDB]:
+        return self._to_model(self.collection.find_one({"id": session_id, "user_id": user_id}))
+
+    def mark_needs_review(self, session_id: str, user_id: str, reasons: list[str]) -> None:
+        self.collection.update_one({"id": session_id, "user_id": user_id, "status": "COMPLETED"}, {
+            "$addToSet": {"review_reasons": {"$each": reasons}},
+        })
+
     def get_latest_completed_session(
         self, user_id: str
     ) -> Optional[SavingTipSessionInDB]:
@@ -62,7 +70,7 @@ class SavingTipSessionRepository:
         """Mark a session as COMPLETED and record final metadata and cooldown"""
         now = datetime.now(timezone.utc)
         result = self.collection.update_one(
-            {"id": session_id, "user_id": user_id},
+            {"id": session_id, "user_id": user_id, "status": "IN_PROGRESS"},
             {
                 "$set": {
                     "status": AnalysisSessionStatus.COMPLETED.value,
@@ -79,7 +87,7 @@ class SavingTipSessionRepository:
         """Mark a session as FAILED without consuming cooldown"""
         now = datetime.now(timezone.utc)
         result = self.collection.update_one(
-            {"id": session_id, "user_id": user_id},
+            {"id": session_id, "user_id": user_id, "status": "IN_PROGRESS"},
             {
                 "$set": {
                     "status": AnalysisSessionStatus.FAILED.value,

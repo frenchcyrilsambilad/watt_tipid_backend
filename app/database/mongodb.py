@@ -15,6 +15,7 @@ appliances_collection: Collection = database["appliances"]
 monthly_energy_collection: Collection = database["monthly_energy"]
 saving_tips_collection: Collection = database["saving_tips"]
 saving_tip_sessions_collection: Collection = database["saving_tip_sessions"]
+saving_tip_guards_collection: Collection = database["saving_tip_guards"]
 content_items_collection: Collection = database["content_items"]
 appliance_presets_collection: Collection = database["appliance_presets"]
 electricity_rates_collection: Collection = database["electricity_rates"]
@@ -46,6 +47,8 @@ monthly_energy_collection.create_index([("user_id", 1), ("month", 1)], unique=Tr
 saving_tips_collection.create_index([("user_id", 1), ("status", 1)])
 saving_tips_collection.create_index([("appliance_id", 1)])
 saving_tips_collection.create_index([("session_id", 1)])
+saving_tips_collection.create_index("dedup_key", unique=True,
+                                  partialFilterExpression={"dedup_key": {"$type": "string"}})
 
 # Create indexes on saving_tip_sessions for user session queries
 saving_tip_sessions_collection.create_index([("user_id", 1), ("started_at", -1)])

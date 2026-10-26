@@ -9,6 +9,7 @@ from app.database.mongodb import (
     monthly_energy_collection,
     saving_tips_collection,
     saving_tip_sessions_collection,
+    saving_tip_guards_collection,
     content_items_collection,
     appliance_presets_collection,
     electricity_rates_collection,
@@ -25,6 +26,7 @@ from app.repositories.appliance import ApplianceRepository
 from app.repositories.monthly_energy import MonthlyEnergyRepository
 from app.repositories.saving_tip import SavingTipRepository
 from app.repositories.saving_tip_session import SavingTipSessionRepository
+from app.repositories.saving_tip_guard import SavingTipGuardRepository
 from app.repositories.content_item import ContentItemRepository
 from app.repositories.appliance_preset import AppliancePresetRepository
 from app.repositories.electricity_rate import ElectricityRateRepository
@@ -65,6 +67,10 @@ def get_saving_tip_repository() -> SavingTipRepository:
 def get_saving_tip_session_repository() -> SavingTipSessionRepository:
     """Dependency provider for SavingTipSessionRepository"""
     return SavingTipSessionRepository(saving_tip_sessions_collection)
+
+
+def get_saving_tip_guard_repository() -> SavingTipGuardRepository:
+    return SavingTipGuardRepository(saving_tip_guards_collection)
 
 
 def get_content_item_repository() -> ContentItemRepository:

@@ -8,6 +8,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_RATE
 from app.schemas.household import HouseholdProfile
+from app.schemas.recommendation_basis import RecommendationBasis
 
 CREATED_AT_DESC = "UTC creation time"
 USER_ID_DESC = "Owner's user UUIDv4 string"
@@ -183,6 +184,8 @@ class SavingTipSessionInDB(BaseModel):
     active_appliance_count: int = Field(
         ..., description="Number of active appliances evaluated in this session"
     )
+    basis: RecommendationBasis | None = None
+    review_reasons: List[str] = Field(default_factory=list)
     status: AnalysisSessionStatus = Field(
         ..., description="Session status: IN_PROGRESS, COMPLETED, FAILED, OUTDATED"
     )
@@ -221,6 +224,9 @@ class SavingTipInDB(BaseModel):
     session_id: Optional[str] = Field(
         default=None, description="Parent analysis session UUIDv4 string"
     )
+    basis: RecommendationBasis | None = None
+    dedup_key: str | None = None
+    review_reasons: List[str] = Field(default_factory=list)
     appliance_id: str = Field(..., description="Target appliance UUIDv4 string")
     appliance_name: str = Field(..., description="Snapshot of appliance name")
     appliance_category: str = Field(..., description="Snapshot of appliance category")

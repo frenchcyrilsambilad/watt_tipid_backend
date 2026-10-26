@@ -54,8 +54,17 @@ class SavingTipRepository:
         """Bulk insert saving tip records"""
         if not tips:
             return
-        documents = [t.model_dump() for t in tips]
-        self.collection.insert_many(documents)
+        for tip in tips:
+            # Stable generated IDs make a repeated persistence step harmless.
+            self.collection.update_one({"id": tip.id, "user_id": tip.user_id},
+                                       {"$setOnInsert": tip.model_dump()}, upsert=True)
+
+    def mark_needs_review(self, tip_id: str, user_id: str, reasons: List[str]) -> None:
+        self.collection.update_one({"id": tip_id, "user_id": user_id,
+                                    "status": {"$in": ["active", "completed", "outdated"]}}, {
+            "$set": {"status": "outdated", "updated_at": datetime.now(timezone.utc)},
+            "$addToSet": {"review_reasons": {"$each": reasons}},
+        })
 
     def update_status(self, tip_id: str, user_id: str, status: str) -> bool:
         """Update saving tip status (e.g., active, completed, deleted)"""
