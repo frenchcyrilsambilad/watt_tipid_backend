@@ -4,7 +4,7 @@ Saving Tip Pydantic schemas for API request validation and response serializatio
 
 from datetime import datetime
 from typing import Optional, List, Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from app.schemas.recommendation_basis import RecommendationBasis
 from app.database.models import (
     TipType,
@@ -64,8 +64,17 @@ class HouseholdEvaluationResult(BaseModel):
     """Gemini structured evaluation result for the entire household"""
 
     evaluations: List[ApplianceEvaluationItem] = Field(
-        default_factory=list, max_length=200, description="Per-appliance household evaluation items"
+        default_factory=list, description="Per-appliance household evaluation items"
     )
+
+    @field_validator("evaluations")
+    @classmethod
+    def limit_evaluations(cls, evaluations: List[ApplianceEvaluationItem]) -> List[ApplianceEvaluationItem]:
+        # Keep this bound out of Gemini's schema: maxItems=200 on the outer
+        # array combined with nested tips can exceed its decoding complexity.
+        if len(evaluations) > 200:
+            raise ValueError("Household evaluation must contain at most 200 items")
+        return evaluations
 
 
 class GenerateTipsResponse(BaseModel):

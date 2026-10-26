@@ -38,6 +38,13 @@ text, household names or bill figures. Only HTTPS links on `doe.gov.ph` or its
 subdomains are accepted as reference links. Provider/model configuration remains
 unchanged; no new credentials or services are required.
 
+The 200-evaluation output cap is enforced by a local Pydantic validator after
+parsing. Do not express it as `Field(max_length=200)`: that emits `maxItems: 200`
+on the outer array, which caused the configured Gemini model to reject this
+nested schema with `400 INVALID_ARGUMENT`. The smaller per-appliance tip limit
+and the remaining validations are retained. Provider binding/parser regression
+checks are in `tests/test_saving_tip_provider_schema.py`; they do not call Gemini.
+
 ## Added response fields
 
 `POST /saving-tips/generate` still returns 202 with the existing session ID,
