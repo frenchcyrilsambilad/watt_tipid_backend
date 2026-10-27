@@ -214,16 +214,32 @@ def get_reference_data_service(
     return ReferenceDataService(preset_repo, rate_repo, audit_repo)
 
 
+def get_bill_extractor() -> BillExtractor:
+    """Dependency provider for the AI bill reader"""
+    return BillExtractor()
+
+
+def get_bill_service(
+    bill_repo: BillRepository = Depends(get_bill_repository),
+    energy_repo: MonthlyEnergyRepository = Depends(get_monthly_energy_repository),
+    user_repo: UserRepository = Depends(get_user_repository),
+    extractor: BillExtractor = Depends(get_bill_extractor),
+) -> BillService:
+    """Dependency provider for BillService"""
+    return BillService(bill_repo, energy_repo, user_repo, extractor)
+
+
 def get_admin_household_service(
     user_repo: UserRepository = Depends(get_user_repository),
     energy_repo: MonthlyEnergyRepository = Depends(get_monthly_energy_repository),
     appliance_service: ApplianceService = Depends(get_appliance_service),
     dashboard_service: DashboardService = Depends(get_dashboard_service),
     audit_repo: AuditLogRepository = Depends(get_audit_log_repository),
+    bill_service: BillService = Depends(get_bill_service),
 ) -> AdminHouseholdService:
     """Dependency provider for AdminHouseholdService"""
     return AdminHouseholdService(
-        user_repo, energy_repo, appliance_service, dashboard_service, audit_repo
+        user_repo, energy_repo, appliance_service, dashboard_service, audit_repo, bill_service
     )
 
 
@@ -249,18 +265,3 @@ def get_support_service(
 ) -> SupportService:
     """Dependency provider for SupportService"""
     return SupportService(ticket_repo, audit_repo)
-
-
-def get_bill_extractor() -> BillExtractor:
-    """Dependency provider for the AI bill reader"""
-    return BillExtractor()
-
-
-def get_bill_service(
-    bill_repo: BillRepository = Depends(get_bill_repository),
-    energy_repo: MonthlyEnergyRepository = Depends(get_monthly_energy_repository),
-    user_repo: UserRepository = Depends(get_user_repository),
-    extractor: BillExtractor = Depends(get_bill_extractor),
-) -> BillService:
-    """Dependency provider for BillService"""
-    return BillService(bill_repo, energy_repo, user_repo, extractor)

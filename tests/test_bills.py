@@ -106,6 +106,7 @@ def setup_overrides():
     mock_settings_repo.get.return_value = SystemSettingsInDB()
     mock_user_repo.get_by_id.return_value = None
     mock_bill_repo.get_by_month.return_value = None
+    mock_bill_repo.get_for_user.return_value = None
     mock_bill_repo.list_for_user.return_value = []
     redis_client.get.side_effect = None
     redis_client.get.return_value = None
@@ -151,6 +152,8 @@ def test_extract_reads_all_fields():
         "missing_fields": [],
         "unclear_fields": [],
         "provider_from_profile": False,
+        "billing_days": None,
+        "review_warnings": [],
     }
     content, mime = fake_extractor.read.call_args.args
     assert content == PNG
@@ -393,7 +396,8 @@ def test_cannot_delete_another_households_bill():
     response = client.delete("/bills/someone-elses-bill")
 
     assert response.status_code == 404
-    mock_bill_repo.delete_for_user.assert_called_once_with("someone-elses-bill", household.id)
+    mock_bill_repo.get_for_user.assert_called_once_with("someone-elses-bill", household.id)
+    mock_bill_repo.delete_for_user.assert_not_called()
 
 
 # --- File type detection --------------------------------------------------------------

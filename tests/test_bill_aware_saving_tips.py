@@ -116,7 +116,7 @@ def test_bill_context_is_frozen_private_and_uses_configured_rate(system):
     assert all(t["appliance_quantity"] == 3 for t in tips)
     assert "Private" not in str(basis) and "example.com" not in str(basis)
     prompt = s.model.ainvoke.call_args.args[0][1].content
-    assert "31 inclusive days" in prompt and "4030" in prompt and "PHP 12.5/kWh" in prompt
+    assert "31 billing days" in prompt and "4030" in prompt and "PHP 12.5/kWh" in prompt
     assert "not the calculation tariff" in prompt
     assert s.db.guards.find_one({"_id": "home-a"})["published_session_id"] == accepted["session_id"]
 

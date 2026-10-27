@@ -274,22 +274,28 @@ Configured in `.env` (refer to `.env.example`):
 
 | Category | Variable | Description | Default / Example |
 |---|---|---|---|
-| **App** | `ENV` | Environment mode (`dev` or `prod`) | `dev` |
-| **App** | `PORT` | API execution port | `8080` / `8005` |
+| **App** | `env` | Case-sensitive environment mode (`dev` for local HTTP cookies) | `dev` |
 | **Database** | `MONGODB_URL` | MongoDB connection URI | `mongodb://localhost:27017` |
-| **Database** | `MONGODB_DB_NAME` | Target database name | `watt_tipid_db` |
+| **Database** | `MONGODB_DATABASE` | Target database name | `watttipid_dev_demo` for local fixtures |
 | **Cache** | `REDIS_URL` | Redis connection URL | `redis://localhost:6379/0` |
 | **Security** | `JWT_SECRET` | Secret key for HS256 JWT signing | *(Keep Secret)* |
 | **Security** | `GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web Client ID for OIDC verification | `your-client-id.apps.googleusercontent.com` |
 | **AI / LLM** | `GEMINI_API_KEY` | API key for Google Gemini LLM | *(Keep Secret)* |
-| **Tariff** | `DEFAULT_ELECTRICITY_RATE` | Default rate in PHP per kWh | `12.50` |
+| **AI / LLM** | `GEMINI_MODEL` | Model ID used by the existing Gemini adapter | See `.env.example` |
+| **Tariff** | `DEFAULT_RATE` | Default rate in PHP per kWh | `12.50` |
 | **Email** | `SMTP_HOST` / `SMTP_PORT` | SMTP server configuration | `smtp.gmail.com` / `587` |
 | **Email** | `SMTP_USER` / `SMTP_PASSWORD` | SMTP authentication credentials | *(Keep Secret)* |
-| **Email** | `EMAILS_FROM_EMAIL` | Sender email address | `no-reply@watttipid.com` |
+| **Email** | `SMTP_FROM_NAME` | Display name of the SMTP sender | `WattTipid` |
+| **Email** | `CONTACT_FORM_RECIPIENT_EMAIL` | Contact-form recipient; defaults to `SMTP_USER` | Public project contact |
 
 ---
 
 ## Development Setup
+
+Start with [the teammate setup guide](docs/local-development.md). It covers
+Windows/PowerShell, isolated MongoDB/Redis, synthetic household/admin accounts,
+the exact environment names, focused tests and bill-reader checks. The fixture
+command refuses remote MongoDB URLs and non-development database names.
 
 ### Local Run with Virtual Environment
 
@@ -324,20 +330,25 @@ Run API and Redis instances in isolated Docker containers:
 docker compose up --build
 ```
 
+For this container-only route, Redis is reached as
+`redis://watt_tipid_redis:6379`, and MongoDB must be reachable from inside the API
+container. The host-based setup in `docs/local-development.md` uses the loopback
+URLs from `.env.example` instead.
+
 ---
 
 ## Testing & Verification
 
-Run the test suite with `pytest`:
+Run the test suite with disposable configuration (ignores `.env` and blanks provider/email credentials):
 
 ```bash
-python -m pytest
+python -m app.scripts.check_backend
 ```
 
 Run static type checking with `mypy`:
 
 ```bash
-python -m mypy app/main.py
+python -m mypy app --ignore-missing-imports
 ```
 
 ## License

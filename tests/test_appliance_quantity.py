@@ -206,7 +206,7 @@ def test_projection_does_not_rewrite_saved_bill_history(storage):
     storage.monthly_energy.insert_one(dict(user_id="home-a", month=month, kwh=10, cost_php=150))
     data = client.get("/dashboard/summary").json()
     assert data["total_monthly_kwh"] == 43.2
-    assert data["monthly_trend"] == [dict(month=month, kwh=10, cost=150)]
+    assert data["monthly_trend"] == [dict(month=month, kwh=10, cost=150, source_bill_id=None, is_bill_linked=False)]
     assert storage.monthly_energy.find_one({"user_id": "home-a"})["kwh"] == 10
 
 

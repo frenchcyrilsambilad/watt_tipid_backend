@@ -12,6 +12,7 @@ from app.database.models import BillInDB
 from app.repositories.bill import BillRepository
 from app.repositories.challenge import ChallengeRepository
 from app.schemas.challenge import ChallengeStart, ChallengeComplete, ChallengeResponse
+from app.utils.bill_period import bill_period_days
 
 # Philippines billing dates use UTC+08:00 (no daylight-saving dependency).
 PH = timezone(timedelta(hours=8))
@@ -23,15 +24,18 @@ def utc(value: datetime) -> datetime:
 
 def snapshot(bill: BillInDB) -> dict[str, Any]:
     """Freeze bill facts; later edits and deletes cannot rewrite past results."""
-    start, end = date.fromisoformat(bill.billing_period_start), date.fromisoformat(bill.billing_period_end)
-    days = (end - start).days + 1  # Same inclusive-day convention as My Bills.
+    try:
+        days = bill_period_days(bill.billing_period_start, bill.billing_period_end, bill.billing_days)
+    except ValueError as exc:
+        raise HTTPException(422, "Bill has invalid billing dates or printed day count") from exc
     if not 1 <= days <= 63 or bill.kwh <= 0 or bill.amount_due_php < 0:
         raise HTTPException(422, "Bill has invalid usage, amount or billing dates")
     kwh, amount = Decimal(str(bill.kwh)), Decimal(str(bill.amount_due_php))
     if not kwh.is_finite() or not amount.is_finite():
         raise HTTPException(422, "Bill values must be finite")
     return dict(id=bill.id, provider=bill.provider, period_start=bill.billing_period_start,
-                period_end=bill.billing_period_end, days=days, kwh=bill.kwh,
+                period_end=bill.billing_period_end, days=days,
+                day_count_source="printed" if bill.billing_days is not None else "date_range_inclusive", kwh=bill.kwh,
                 amount_due_php=bill.amount_due_php, kwh_per_day=float(kwh / days),
                 effective_rate_php_kwh=float(amount / kwh))
 

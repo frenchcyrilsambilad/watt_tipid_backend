@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, List, Optional
 from pymongo.collection import Collection
 from app.database.models import UserRole
+from app.utils.bill_history import merge_bill_history
 
 
 class ReportRepository:
@@ -22,12 +23,14 @@ class ReportRepository:
         appliances: Collection,
         sessions: Collection,
         tips: Collection,
+        bills: Collection | None = None,
     ):
         self.users = users
         self.monthly_energy = monthly_energy
         self.appliances = appliances
         self.sessions = sessions
         self.tips = tips
+        self.bills = bills
 
     @staticmethod
     def _household_query(location: Optional[str]) -> dict[str, Any]:
@@ -57,7 +60,10 @@ class ReportRepository:
             {"user_id": {"$in": user_ids}, "month": {"$gte": from_month, "$lte": to_month}},
             {"_id": 0, "user_id": 1, "month": 1, "kwh": 1, "cost_php": 1},
         )
-        return list(cursor)
+        bills: list[dict[str, Any]] = list(self.bills.find({"user_id": {"$in": user_ids},
+                                 "billing_month": {"$gte": from_month, "$lte": to_month}})) if self.bills is not None else []
+        return [{key: row[key] for key in ("user_id", "month", "kwh", "cost_php")}
+                for row in merge_bill_history(cursor, bills)]
 
     def list_active_appliances(self, user_ids: List[str]) -> List[dict[str, Any]]:
         """Current appliance records, including unit quantity when stored"""

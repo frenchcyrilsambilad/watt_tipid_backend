@@ -87,6 +87,8 @@ class MonthlyTrendItem(BaseModel):
     month: str = Field(..., description="YYYY-MM format")
     kwh: float
     cost: float
+    source_bill_id: Optional[str] = None
+    is_bill_linked: bool = False
 
 
 class MonthlyTrendCreate(BaseModel):
@@ -97,9 +99,9 @@ class MonthlyTrendCreate(BaseModel):
         pattern=r"^\d{4}-(0[1-9]|1[0-2])$",
         description="Month in YYYY-MM format",
     )
-    kwh: float = Field(..., gt=0, description="Monthly energy consumption in kWh")
+    kwh: float = Field(..., gt=0, le=100000, allow_inf_nan=False, description="Monthly energy consumption in kWh")
     cost_php: Optional[float] = Field(
-        None, gt=0, description="Optional total bill cost in PHP"
+        None, ge=0, le=10000000, allow_inf_nan=False, description="Optional total bill cost in PHP"
     )
 
 

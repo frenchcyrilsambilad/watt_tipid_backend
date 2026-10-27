@@ -45,13 +45,18 @@ class BillRepository:
         """Insert a new bill"""
         self.collection.insert_one(bill.model_dump())
 
-    def replace(self, bill_id: str, fields: dict[str, Any]) -> None:
+    def replace(self, bill_id: str, fields: dict[str, Any], user_id: str,
+                expected_updated_at: datetime) -> bool:
         """Overwrite a bill's details (same household and month)"""
-        self.collection.update_one({"id": bill_id}, {"$set": fields})
+        return self.collection.update_one({"id": bill_id, "user_id": user_id,
+                                            "updated_at": expected_updated_at}, {"$set": fields}).matched_count == 1
 
-    def delete_for_user(self, bill_id: str, user_id: str) -> bool:
+    def delete_for_user(self, bill_id: str, user_id: str, expected_updated_at: datetime | None = None) -> bool:
         """Delete one of the household's bills"""
-        return self.collection.delete_one({"id": bill_id, "user_id": user_id}).deleted_count > 0
+        query: dict[str, Any] = {"id": bill_id, "user_id": user_id}
+        if expected_updated_at is not None:
+            query["updated_at"] = expected_updated_at
+        return self.collection.delete_one(query).deleted_count > 0
 
     def delete_all_by_user(self, user_id: str) -> int:
         """Permanently delete all of a household's bills (account deletion)"""
