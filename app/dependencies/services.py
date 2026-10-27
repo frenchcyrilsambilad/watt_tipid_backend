@@ -10,6 +10,7 @@ from app.dependencies.repositories import (
     get_monthly_energy_repository,
     get_saving_tip_repository,
     get_saving_tip_session_repository,
+    get_saving_tip_guard_repository,
     get_content_item_repository,
     get_appliance_preset_repository,
     get_electricity_rate_repository,
@@ -27,6 +28,7 @@ from app.repositories.appliance import ApplianceRepository
 from app.repositories.monthly_energy import MonthlyEnergyRepository
 from app.repositories.saving_tip import SavingTipRepository
 from app.repositories.saving_tip_session import SavingTipSessionRepository
+from app.repositories.saving_tip_guard import SavingTipGuardRepository
 from app.repositories.content_item import ContentItemRepository
 from app.repositories.appliance_preset import AppliancePresetRepository
 from app.repositories.electricity_rate import ElectricityRateRepository
@@ -135,6 +137,8 @@ def get_saving_tip_service(
     user_repo: UserRepository = Depends(get_user_repository),
     web_search_service: WebSearchService = Depends(get_web_search_service),
     model: BaseChatModel = Depends(get_gemini_model),
+    bill_repo: BillRepository = Depends(get_bill_repository),
+    guard_repo: SavingTipGuardRepository = Depends(get_saving_tip_guard_repository),
 ) -> SavingTipService:
     """Dependency provider for SavingTipService"""
     return SavingTipService(
@@ -144,6 +148,8 @@ def get_saving_tip_service(
         user_repo,
         web_search_service,
         model,
+        bill_repo,
+        guard_repo,
     )
 
 
@@ -159,6 +165,7 @@ def get_admin_user_service(
     bill_repo: BillRepository = Depends(get_bill_repository),
     conversation_repo: ConversationRepository = Depends(get_conversation_repository),
     challenge_repo: ChallengeRepository = Depends(get_challenge_repository),
+    tip_guard_repo: SavingTipGuardRepository = Depends(get_saving_tip_guard_repository),
 ) -> AdminUserService:
     """Dependency provider for AdminUserService"""
     return AdminUserService(
@@ -173,6 +180,7 @@ def get_admin_user_service(
         bill_repo,
         conversation_repo,
         challenge_repo,
+        tip_guard_repo,
     )
 
 

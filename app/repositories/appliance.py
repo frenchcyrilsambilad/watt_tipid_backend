@@ -135,6 +135,12 @@ class ApplianceRepository:
 
         return modified_count
 
+    def clear_analysis_for_session(self, user_id: str, session_id: str) -> None:
+        """Withdraw only this unpublished worker's appliance status updates."""
+        self.collection.update_many({"user_id": user_id, "analysis_session_id": session_id}, {
+            "$set": {"analysis_status": "NOT_ANALYZED", "analysis_session_id": None},
+        })
+
     def delete_appliance(self, appliance_id: str, user_id: str) -> bool:
         """Soft delete an appliance by setting is_active=False"""
         now = datetime.now(timezone.utc)
