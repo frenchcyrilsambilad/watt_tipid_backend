@@ -8,6 +8,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_RATE
 from app.schemas.household import HouseholdProfile
+from app.schemas.reference_source import ReferenceSource
 from app.schemas.recommendation_basis import RecommendationBasis
 
 CREATED_AT_DESC = "UTC creation time"
@@ -334,7 +335,7 @@ class ContentItemInDB(BaseModel):
     )
 
 
-class AppliancePresetInDB(BaseModel):
+class AppliancePresetInDB(ReferenceSource):
     """Pydantic model representing a MongoDB document in the appliance_presets collection"""
 
     id: str = Field(..., description="Unique preset UUIDv4 string")
@@ -357,7 +358,7 @@ class AppliancePresetInDB(BaseModel):
     )
 
 
-class ElectricityRateInDB(BaseModel):
+class ElectricityRateInDB(ReferenceSource):
     """Pydantic model representing a MongoDB document in the electricity_rates collection.
 
     A rate applies from effective_from until the provider's next rate starts.

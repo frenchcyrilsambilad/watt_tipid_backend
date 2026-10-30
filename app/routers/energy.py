@@ -9,8 +9,25 @@ from app.dependencies.services import get_appliance_service
 from app.schemas.auth import User
 from app.schemas.energy import ApplianceCreate, ApplianceUpdate, ApplianceResponse
 from app.services.appliance_service import ApplianceService
+from app.dependencies.repositories import get_appliance_repository, get_user_repository
+from app.repositories.appliance import ApplianceRepository
+from app.repositories.user import UserRepository
+from app.schemas.replacement import ReplacementInput, ReplacementComparison
+from app.services.replacement_service import ReplacementService
 
 router = APIRouter(prefix="/energy", tags=["Energy/Appliances"])
+
+
+@router.post("/appliances/{appliance_id}/replacement-comparison", response_model=ReplacementComparison)
+def compare_replacement(
+    appliance_id: str,
+    data: ReplacementInput,
+    current_user: Annotated[User, Depends(get_current_user)],
+    appliances: Annotated[ApplianceRepository, Depends(get_appliance_repository)],
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+):
+    """An owner-only calculation. Does not modify appliances or contact a provider."""
+    return ReplacementService(appliances, users).compare(current_user.id, appliance_id, data)
 
 
 @router.get(
