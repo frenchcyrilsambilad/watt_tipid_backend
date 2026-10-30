@@ -110,7 +110,7 @@ def test_invalid_periods_are_rejected(query, expected):
 
 
 def test_unknown_report_type_is_rejected():
-    """Only the four defined reports exist"""
+    """Only defined reports exist"""
     assert client.get(f"/admin/reports/recipes?{PERIOD}").status_code == 422
 
 
@@ -131,7 +131,7 @@ def test_options_list_reports_and_locations():
 
     options = client.get("/admin/reports/options").json()
 
-    assert [r["type"] for r in options["reports"]] == ["energy", "users", "appliances", "savings"]
+    assert [r["type"] for r in options["reports"]] == ["energy", "users", "appliances", "savings", "subscriptions", "subscription_income"]
     assert options["locations"] == ["Cebu City", "Mandaue City"]
     assert options["max_months"] == 24
 

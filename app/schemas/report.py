@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Dict, List, Literal, Optional, Union
 from pydantic import BaseModel
 
-ReportType = Literal["energy", "users", "appliances", "savings"]
+ReportType = Literal["energy", "users", "appliances", "savings", "subscriptions", "subscription_income"]
 ColumnKind = Literal["month", "text", "integer", "number", "currency", "percent"]
 ReportValue = Union[str, int, float]
 

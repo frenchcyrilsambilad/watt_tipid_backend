@@ -21,6 +21,7 @@ from app.dependencies.repositories import (
     get_bill_repository,
     get_conversation_repository,
     get_challenge_repository,
+    get_subscription_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -39,6 +40,7 @@ from app.repositories.support_ticket import SupportTicketRepository
 from app.repositories.bill import BillRepository
 from app.repositories.conversation import ConversationRepository
 from app.repositories.challenge import ChallengeRepository
+from app.repositories.subscription import SubscriptionRepository
 from app.services.conversation_service import ConversationService
 from app.services.challenge_service import ChallengeService
 
@@ -166,6 +168,7 @@ def get_admin_user_service(
     conversation_repo: ConversationRepository = Depends(get_conversation_repository),
     challenge_repo: ChallengeRepository = Depends(get_challenge_repository),
     tip_guard_repo: SavingTipGuardRepository = Depends(get_saving_tip_guard_repository),
+    subscription_repo: SubscriptionRepository = Depends(get_subscription_repository),
 ) -> AdminUserService:
     """Dependency provider for AdminUserService"""
     return AdminUserService(
@@ -181,6 +184,7 @@ def get_admin_user_service(
         conversation_repo,
         challenge_repo,
         tip_guard_repo,
+        subscription_repo,
     )
 
 

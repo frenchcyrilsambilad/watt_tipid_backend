@@ -1,0 +1,376 @@
+"""Demo subscription state/receipt atomicity, ownership and report reconciliation."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone, timedelta
+from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
+import asyncio
+import csv
+import io
+import mongomock
+import pytest
+import pymongo
+import app.database.redis
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+_original_mongo = pymongo.MongoClient
+pymongo.MongoClient = MagicMock()
+if not isinstance(app.database.redis.redis_client, AsyncMock):
+    app.database.redis.redis_client = AsyncMock()
+app.database.redis.redis_client.incr.return_value = 1
+app.database.redis.redis_client.expire.return_value = True
+
+from app.main import app
+from app.database.models import UserInDB, UserRole
+from app.dependencies.auth import get_current_user
+from app.dependencies.repositories import get_subscription_repository, get_user_repository, get_report_repository
+from app.repositories.subscription import SubscriptionRepository
+from app.repositories.user import UserRepository
+from app.repositories.report import ReportRepository
+from app.routers.subscriptions import get_subscription_service
+from app.schemas.auth import User
+from app.schemas.subscription import DemoAction, DemoActivation, PlanCreate, PlanUpdate
+from app.services.subscription_service import SubscriptionService, next_billing_date, MAX_DEMO_EVENTS
+from app.services.report_service import ReportService
+
+NOW = datetime(2026, 10, 31, 16, 0, tzinfo=timezone.utc)  # Nov 1 in the Philippines
+
+
+@pytest.fixture
+def setup():
+    db = mongomock.MongoClient(tz_aware=True).watttipid_dev_subscriptions
+    db.plans.create_index("code", unique=True)
+    db.accounts.create_index("user_id", unique=True)
+    users = UserRepository(db.users)
+    for user_id, role, location in [("one", UserRole.USER, "Cebu"), ("two", UserRole.USER, "Cebu"), ("three", UserRole.USER, "Mandaue"), ("admin", UserRole.ADMIN, "Cebu")]:
+        users.create_user(UserInDB(id=user_id, email=f"{user_id}@example.com", first_name="Demo", last_name=user_id,
+            password="unused", role=role, barangay_city=location, created_at=NOW))
+    actor = User(id="one", email="one@example.com", first_name="Demo", last_name="One", is_active=True,
+                 barangay_city="Cebu", role=UserRole.USER, created_at=NOW)
+    admin = actor.model_copy(update={"id": "admin", "role": UserRole.ADMIN})
+    clock = {"now": NOW}
+    repo = SubscriptionRepository(db.plans, db.accounts)
+    service = SubscriptionService(repo, users, lambda: clock["now"])
+    report_repo = ReportRepository(db.users, db.monthly, db.appliances, db.sessions, db.tips, subscription_accounts=db.accounts)
+    reports = ReportService(report_repo, lambda: clock["now"])
+    return db, service, reports, actor, admin, clock
+
+
+def publish(service, admin, **values):
+    return service.create_plan(admin, PlanCreate(**(dict(code="demo-standard", name="Synthetic Standard", monthly_price_centavos=9900,
+        appliance_limit=15, included_features=["estimates", "bill_scanning"], is_published=True) | values)))
+
+
+def activation(version=0, **values):
+    return DemoActivation(**(dict(request_id=uuid4(), expected_version=version, plan_code="demo-standard",
+        expected_plan_version=1, acknowledge_demo=True) | values))
+
+
+def cancel_action(version, **values):
+    return DemoAction(**(dict(request_id=uuid4(), expected_version=version, acknowledge_demo=True) | values))
+
+
+def test_empty_household_retains_existing_free_access_and_zero_income(setup):
+    db, service, reports, actor, _, _ = setup
+    state = service.state(actor.id)
+    assert state.current_plan.code == "free" and state.access_enforced is False
+    assert state.real_payments_enabled is False and state.version == 0
+    assert db.accounts.count_documents({}) == 0
+    report = reports.build("subscriptions", "2026-10", "2026-11", None)
+    assert report.totals["households"] == 3  # excludes admin
+    assert report.totals["monthly_run_rate_php"] == 0
+    assert reports.build("subscription_income", "2026-10", "2026-11", None).totals["real_income_php"] == 0
+
+
+def test_retry_returns_original_receipt_and_never_adds_another_payment(setup):
+    db, service, reports, actor, admin, _ = setup
+    publish(service, admin)
+    data = activation()
+    first = service.activate(actor, actor.id, data)
+    second = service.activate(actor, actor.id, data)
+    assert not first.replayed and second.replayed
+    assert first.event == second.event
+    assert second.event.amount_centavos == 9900
+    assert db.accounts.find_one({"user_id": actor.id})["version"] == 1
+    assert len(db.accounts.find_one({"user_id": actor.id})["events"]) == 1
+    assert reports.build("subscription_income", "2026-11", "2026-11", None).totals["simulated_income_php"] == 99
+
+
+def test_same_request_id_cannot_be_reused_for_another_action(setup):
+    _, service, _, actor, admin, _ = setup
+    publish(service, admin)
+    data = activation()
+    service.activate(actor, actor.id, data)
+    with pytest.raises(HTTPException) as exc:
+        service.cancel(actor, actor.id, cancel_action(1, request_id=data.request_id))
+    assert exc.value.status_code == 409
+
+
+def test_cancellation_expiry_and_manual_renewal_do_not_rewrite_history(setup):
+    _, service, reports, actor, admin, clock = setup
+    publish(service, admin)
+    service.activate(actor, actor.id, activation())
+    service.cancel(actor, actor.id, cancel_action(1))
+    assert service.state(actor.id).status == "cancelled"
+    assert service.state(actor.id).current_plan.code == "free"
+    assert reports.build("subscription_income", "2026-11", "2026-11", None).totals["simulated_income_php"] == 99
+    clock["now"] += timedelta(days=1)
+    service.activate(actor, actor.id, activation(2))
+    clock["now"] = service.state(actor.id).period_end
+    assert service.state(actor.id).status == "expired"
+    renewed = service.activate(actor, actor.id, activation(3))
+    assert renewed.state.status == "active"
+    assert len(service.history(actor.id, 0, 100).events) == 4
+
+
+def test_month_end_and_leap_year_billing_dates():
+    assert next_billing_date(datetime(2027, 1, 31, tzinfo=timezone.utc)).day == 28
+    assert next_billing_date(datetime(2028, 1, 31, tzinfo=timezone.utc)).day == 29
+    assert next_billing_date(datetime(2026, 12, 31, tzinfo=timezone.utc)).year == 2027
+    # Jan 30 UTC is already Jan 31 locally: expiry must clamp to Feb 28 PH,
+    # rather than accidentally granting through March 1 PH.
+    assert next_billing_date(datetime(2027, 1, 30, 20, tzinfo=timezone.utc)) == datetime(2027, 2, 27, 20, tzinfo=timezone.utc)
+
+
+def test_plan_changes_keep_old_price_and_require_reviewing_new_version(setup):
+    _, service, reports, actor, admin, _ = setup
+    publish(service, admin)
+    service.activate(actor, actor.id, activation())
+    service.update_plan(admin, "demo-standard", PlanUpdate(name="New name", monthly_price_centavos=19900, expected_version=1, is_published=True))
+    assert service.state(actor.id).current_plan.name == "Synthetic Standard"
+    assert service.state(actor.id).current_plan.monthly_price_centavos == 9900
+    with pytest.raises(HTTPException) as exc:
+        service.activate(admin, "two", activation())
+    assert exc.value.status_code == 409
+    service.activate(admin, "two", activation(expected_plan_version=2))
+    snapshot = reports.build("subscriptions", "2026-11", "2026-11", "Cebu")
+    assert len(snapshot.rows) == 2
+    assert snapshot.totals["monthly_run_rate_php"] == 298
+    assert reports.build("subscription_income", "2026-11", "2026-11", "Cebu").totals["simulated_income_php"] == 298
+
+
+def test_draft_plan_hidden_withdrawal_keeps_existing_membership_and_replay(setup):
+    _, service, _, actor, admin, _ = setup
+    publish(service, admin, is_published=False)
+    assert [p.code for p in service.plans()] == ["free"]
+    assert len(service.plans(admin=True)) == 2
+    with pytest.raises(HTTPException) as exc:
+        service.activate(actor, actor.id, activation())
+    assert exc.value.status_code == 404
+    service.update_plan(admin, "demo-standard", PlanUpdate(name="Demo", monthly_price_centavos=9900, expected_version=1, is_published=True))
+    data = activation(expected_plan_version=2)
+    service.activate(actor, actor.id, data)
+    service.update_plan(admin, "demo-standard", PlanUpdate(name="Hidden", monthly_price_centavos=10000, expected_version=2, is_published=False))
+    assert service.state(actor.id).status == "active"
+    assert service.activate(actor, actor.id, data).event.amount_centavos == 9900
+
+
+def test_concurrent_activations_only_record_one_receipt(setup):
+    db, service, _, actor, admin, _ = setup
+    publish(service, admin)
+    def attempt(data):
+        try:
+            return service.activate(actor, actor.id, data)
+        except HTTPException as exc:
+            return exc.status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(attempt, [activation(), activation()]))
+    assert len([r for r in results if r != 409]) == 1
+    assert len(db.accounts.find_one({"user_id": actor.id})["events"]) == 1
+
+
+def test_stale_cancel_cannot_overwrite_another_request(setup):
+    _, service, _, actor, admin, _ = setup
+    publish(service, admin)
+    service.activate(actor, actor.id, activation())
+    with pytest.raises(HTTPException) as exc:
+        service.cancel(actor, actor.id, cancel_action(0))
+    assert exc.value.status_code == 409 and service.state(actor.id).status == "active"
+
+
+def test_reports_reconcile_by_location_and_philippine_month_without_real_income(setup):
+    db, service, reports, actor, admin, clock = setup
+    publish(service, admin, monthly_price_centavos=9901)
+    clock["now"] = datetime(2026, 10, 31, 15, 59, 59, tzinfo=timezone.utc)
+    service.activate(actor, "one", activation())
+    clock["now"] = NOW
+    service.activate(admin, "three", activation())
+    # A stray record belonging to an admin must not enter any report.
+    db.accounts.insert_one(dict(db.accounts.find_one({"user_id": "one"}), _id="stray", user_id="admin"))
+    report = reports.build("subscription_income", "2026-10", "2026-11", None)
+    assert [r["simulated_income_php"] for r in report.rows] == [99.01, 99.01]
+    assert report.totals["simulated_income_php"] == 198.02
+    assert report.totals["simulated_payments"] == 2
+    assert report.totals["real_income_php"] == 0
+    cebu = reports.build("subscription_income", "2026-10", "2026-11", "Cebu")
+    assert cebu.totals["simulated_income_php"] == 99.01
+    snapshot = reports.build("subscriptions", "2026-10", "2026-11", None)
+    assert sum(r["households"] for r in snapshot.rows) == snapshot.totals["households"] == 3
+    exported = list(csv.reader(io.StringIO(reports.to_csv(report))))
+    assert exported[-1][2] == "198.02"
+
+
+@pytest.mark.parametrize("values", [{"monthly_price_centavos": -1}, {"monthly_price_centavos": 99.5}, {"monthly_price_centavos": True}, {"name": "  "}, {"appliance_limit": 0}, {"included_features": ["unlimited_ai"]}, {"access_enforced": True}])
+def test_invalid_plan_inputs(values):
+    with pytest.raises(ValidationError):
+        PlanCreate(**(dict(code="test-plan", name="Test", monthly_price_centavos=9900) | values))
+
+
+def test_free_reserved_plan_conflicts_event_limit_and_admin_exclusion(setup):
+    db, service, _, actor, admin, _ = setup
+    with pytest.raises(HTTPException):
+        publish(service, admin, code="free")
+    publish(service, admin)
+    with pytest.raises(HTTPException) as exc:
+        publish(service, admin)
+    assert exc.value.status_code == 409
+    with pytest.raises(HTTPException) as exc:
+        service.activate(admin, admin.id, activation())
+    assert exc.value.status_code == 404
+    db.accounts.insert_one({"user_id": actor.id, "version": 0, "current": None, "events": [{"request_id": str(uuid4())}] * MAX_DEMO_EVENTS})
+    with pytest.raises(HTTPException) as exc:
+        service.activate(actor, actor.id, activation())
+    assert exc.value.status_code == 409
+
+
+def test_api_ownership_admin_permissions_acknowledgement_and_history(setup):
+    _, service, reports, actor, admin, _ = setup
+    publish(service, admin)
+    holder = {"user": actor}
+    async def current():
+        return holder["user"]
+    app.dependency_overrides[get_current_user] = current
+    app.dependency_overrides[get_subscription_service] = lambda: service
+    app.dependency_overrides[get_report_repository] = lambda: reports.repo
+    try:
+        with TestClient(app) as client:
+            assert client.get('/subscriptions/me').json()['current_plan']['code'] == 'free'
+            assert client.get('/admin/subscriptions/plans').status_code == 403
+            assert client.get('/admin/reports/subscriptions').status_code == 403
+            assert client.get('/admin/subscriptions/households/two/history').status_code == 403
+            data = activation().model_dump(mode='json')
+            assert client.post('/subscriptions/demo/activate', json=dict(data, acknowledge_demo=False)).status_code == 422
+            assert client.post('/subscriptions/demo/activate', json=dict(data, user_id='two')).status_code == 422
+            first = client.post('/subscriptions/demo/activate', json=data)
+            assert first.status_code == 200 and first.json()['state']['access_enforced'] is False
+            assert client.post('/subscriptions/demo/activate', json=data).json()['replayed'] is True
+            assert 'actor_id' not in client.get('/subscriptions/history').json()['events'][0]
+            assert client.get('/subscriptions/history?limit=101').status_code == 422
+            holder['user'] = actor.model_copy(update={"id": "two"})
+            assert client.get('/subscriptions/history').json()['total'] == 0
+            assert client.post('/subscriptions/demo/cancel', json=cancel_action(0).model_dump(mode='json')).status_code == 409
+            holder['user'] = admin
+            assert client.get('/admin/subscriptions/households/one/history').json()['total'] == 1
+            assert client.get('/admin/reports/subscription_income').status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+        pymongo.MongoClient = _original_mongo
+
+
+def test_plan_names_are_safe_in_csv(setup):
+    _, service, reports, actor, admin, _ = setup
+    publish(service, admin, name='=HYPERLINK("https://example.com")')
+    service.activate(actor, actor.id, activation())
+    report = reports.build("subscriptions", "2026-11", "2026-11", None)
+    cells = list(csv.reader(io.StringIO(reports.to_csv(report))))
+    assert cells[1][1].startswith("'=")
+
+
+def test_parallel_retries_of_same_request_commit_only_once(setup):
+    db, service, _, actor, admin, _ = setup
+    publish(service, admin)
+    data = activation()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        receipts = list(pool.map(lambda _: service.activate(actor, actor.id, data), range(2)))
+    assert sorted(r.replayed for r in receipts) == [False, True]
+    assert db.accounts.find_one({"user_id": actor.id})["version"] == 1
+
+
+def test_cancel_then_change_plan_preserves_both_simulated_charges(setup):
+    _, service, reports, actor, admin, _ = setup
+    publish(service, admin)
+    publish(service, admin, code="demo-premium", name="Synthetic Premium", monthly_price_centavos=19900)
+    service.activate(actor, actor.id, activation())
+    with pytest.raises(HTTPException) as exc:
+        service.activate(actor, actor.id, activation(1, plan_code="demo-premium"))
+    assert exc.value.status_code == 409
+    service.cancel(actor, actor.id, cancel_action(1))
+    service.activate(actor, actor.id, activation(2, plan_code="demo-premium"))
+    assert service.state(actor.id).current_plan.code == "demo-premium"
+    income = reports.build("subscription_income", "2026-11", "2026-11", None)
+    assert income.totals["simulated_income_php"] == 298
+    assert income.totals["simulated_payments"] == 2
+
+
+def test_expiry_reclassifies_subscriber_but_never_invents_a_renewal(setup):
+    _, service, reports, actor, admin, clock = setup
+    publish(service, admin)
+    receipt = service.activate(actor, actor.id, activation())
+    clock["now"] = receipt.state.period_end + timedelta(days=32)
+    assert service.state(actor.id).status == "expired"
+    snapshot = reports.build("subscriptions", "2026-11", "2026-12", None)
+    assert snapshot.rows[0]["plan_code"] == "free"
+    assert snapshot.rows[0]["households"] == 3
+    assert reports.build("subscription_income", "2026-12", "2026-12", None).totals["simulated_income_php"] == 0
+
+
+def test_suspended_missing_and_foreign_households_cannot_be_activated(setup):
+    db, service, _, actor, admin, _ = setup
+    publish(service, admin)
+    for user_id, expected in [("missing", 404), ("two", 404)]:
+        with pytest.raises(HTTPException) as exc:
+            service.activate(actor, user_id, activation())
+        assert exc.value.status_code == expected
+    db.users.update_one({"id": actor.id}, {"$set": {"is_active": False}})
+    with pytest.raises(HTTPException) as exc:
+        service.activate(admin, actor.id, activation())
+    assert exc.value.status_code == 403
+    assert service.state(actor.id).status == "free"  # admin can inspect, not activate
+
+
+def test_lost_compare_and_set_does_not_record_a_payment(setup, monkeypatch):
+    db, service, reports, actor, admin, _ = setup
+    publish(service, admin)
+    monkeypatch.setattr(service.repo, "append_event", lambda *args: False)
+    with pytest.raises(HTTPException) as exc:
+        service.activate(actor, actor.id, activation())
+    assert exc.value.status_code == 409
+    assert db.accounts.find_one({"user_id": actor.id})["events"] == []
+    assert reports.build("subscription_income", "2026-11", "2026-11", None).totals["simulated_income_php"] == 0
+
+
+def test_plan_updates_require_admin_and_fresh_version(setup):
+    _, service, _, actor, admin, _ = setup
+    publish(service, admin)
+    update = PlanUpdate(name="Revised", monthly_price_centavos=10000, expected_version=1)
+    with pytest.raises(HTTPException) as exc:
+        service.update_plan(actor, "demo-standard", update)
+    assert exc.value.status_code == 403
+    assert service.update_plan(admin, "demo-standard", update).version == 2
+    with pytest.raises(HTTPException) as exc:
+        service.update_plan(admin, "demo-standard", update)
+    assert exc.value.status_code == 409
+
+
+def test_zero_price_plan_does_not_become_income_and_history_is_paginated(setup):
+    _, service, reports, actor, admin, _ = setup
+    publish(service, admin, monthly_price_centavos=0)
+    service.activate(actor, actor.id, activation())
+    service.cancel(actor, actor.id, cancel_action(1))
+    assert reports.build("subscription_income", "2026-11", "2026-11", None).totals["simulated_payments"] == 0
+    history = service.history(actor.id, 1, 1)
+    assert history.total == 2 and len(history.events) == 1
+    assert history.events[0].kind == "activation"
+
+
+def test_deleting_household_removes_its_demo_ledger(setup):
+    db, service, reports, actor, admin, _ = setup
+    from app.services.admin_user_service import AdminUserService
+    publish(service, admin)
+    service.activate(actor, actor.id, activation())
+    management = AdminUserService(service.users, *[MagicMock() for _ in range(8)], subscription_repo=service.repo)
+    asyncio.run(management.delete_user(admin, actor.id))
+    assert db.accounts.find_one({"user_id": actor.id}) is None
+    assert reports.build("subscription_income", "2026-11", "2026-11", None).totals["simulated_income_php"] == 0

@@ -24,6 +24,7 @@ class ReportRepository:
         sessions: Collection,
         tips: Collection,
         bills: Collection | None = None,
+        subscription_accounts: Collection | None = None,
     ):
         self.users = users
         self.monthly_energy = monthly_energy
@@ -31,6 +32,15 @@ class ReportRepository:
         self.sessions = sessions
         self.tips = tips
         self.bills = bills
+        self.subscription_accounts = subscription_accounts
+
+    def list_subscription_accounts(self, user_ids: List[str], include_events: bool = False) -> List[dict[str, Any]]:
+        if self.subscription_accounts is None:
+            return []
+        projection = {"_id": 0, "user_id": 1, "current": 1}
+        if include_events:
+            projection["events"] = 1
+        return list(self.subscription_accounts.find({"user_id": {"$in": user_ids}}, projection))
 
     @staticmethod
     def _household_query(location: Optional[str]) -> dict[str, Any]:

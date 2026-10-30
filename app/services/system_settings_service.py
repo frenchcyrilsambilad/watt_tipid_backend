@@ -50,6 +50,8 @@ REPORTED_COLLECTIONS = (
     "appliance_presets",
     "electricity_rates",
     "audit_logs",
+    "subscription_plans",
+    "subscription_accounts",
 )
 
 # How each setting change reads in the audit log
