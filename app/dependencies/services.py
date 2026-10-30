@@ -2,7 +2,7 @@
 Service dependency injection providers.
 """
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 from app.dependencies.repositories import (
     get_user_repository,
     get_refresh_token_repository,
@@ -21,6 +21,7 @@ from app.dependencies.repositories import (
     get_bill_repository,
     get_conversation_repository,
     get_challenge_repository,
+    get_subscription_repository,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -39,6 +40,7 @@ from app.repositories.support_ticket import SupportTicketRepository
 from app.repositories.bill import BillRepository
 from app.repositories.conversation import ConversationRepository
 from app.repositories.challenge import ChallengeRepository
+from app.repositories.subscription import SubscriptionRepository
 from app.services.conversation_service import ConversationService
 from app.services.challenge_service import ChallengeService
 
@@ -112,6 +114,8 @@ def get_user_settings_service(
 
 def get_gemini_model() -> BaseChatModel:
     """Dependency provider for Gemini Chat model returning BaseChatModel abstraction"""
+    if not GEMINI_API_KEY.strip() or not GEMINI_MODEL.strip():
+        raise HTTPException(503, "AI generation is not configured. Saved tips and reports are still available.")
     return ChatGoogleGenerativeAI(
         model=GEMINI_MODEL,
         google_api_key=GEMINI_API_KEY,
@@ -136,21 +140,29 @@ def get_saving_tip_service(
     appliance_repo: ApplianceRepository = Depends(get_appliance_repository),
     user_repo: UserRepository = Depends(get_user_repository),
     web_search_service: WebSearchService = Depends(get_web_search_service),
-    model: BaseChatModel = Depends(get_gemini_model),
     bill_repo: BillRepository = Depends(get_bill_repository),
     guard_repo: SavingTipGuardRepository = Depends(get_saving_tip_guard_repository),
 ) -> SavingTipService:
-    """Dependency provider for SavingTipService"""
+    """Saved-tip reads/updates use repositories only, without initializing Gemini."""
     return SavingTipService(
         saving_tip_session_repo,
         saving_tip_repo,
         appliance_repo,
         user_repo,
         web_search_service,
-        model,
+        None,
         bill_repo,
         guard_repo,
     )
+
+
+def get_saving_tip_generation_service(
+    service: SavingTipService = Depends(get_saving_tip_service),
+    model: BaseChatModel = Depends(get_gemini_model),
+) -> SavingTipService:
+    """Only generation needs a configured provider; resolve it before creating a session."""
+    service.model = model
+    return service
 
 
 def get_admin_user_service(
@@ -166,6 +178,7 @@ def get_admin_user_service(
     conversation_repo: ConversationRepository = Depends(get_conversation_repository),
     challenge_repo: ChallengeRepository = Depends(get_challenge_repository),
     tip_guard_repo: SavingTipGuardRepository = Depends(get_saving_tip_guard_repository),
+    subscription_repo: SubscriptionRepository = Depends(get_subscription_repository),
 ) -> AdminUserService:
     """Dependency provider for AdminUserService"""
     return AdminUserService(
@@ -181,6 +194,7 @@ def get_admin_user_service(
         conversation_repo,
         challenge_repo,
         tip_guard_repo,
+        subscription_repo,
     )
 
 

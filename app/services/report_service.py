@@ -7,7 +7,7 @@ import io
 from math import fsum
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
 
@@ -24,6 +24,8 @@ from app.schemas.report import (
 )
 from app.utils.energy_calc import calculate_appliance_kwh
 from app.utils.ph_time import next_month, ph_month_start, to_ph_month
+from app.schemas.subscription import free_plan
+from app.services.subscription_service import active_current, utc
 
 MAX_MONTHS = 24
 
@@ -56,6 +58,16 @@ REPORTS: Dict[ReportType, ReportTypeInfo] = {
         description="Household AI analyses run each month, the tips they produced and the monthly savings those tips estimate.",
         uses_period=True,
     ),
+    "subscriptions": ReportTypeInfo(
+        type="subscriptions", title="Demo subscribers by plan",
+        description="Current plan counts for existing household accounts in the selected location, including suspended accounts; admins are excluded. Expired or cancelled subscriptions count as Free. Price snapshots may create multiple rows for a plan. Monthly run rate is a projection, not income received. Demo only; access restrictions are not enabled.",
+        uses_period=False,
+    ),
+    "subscription_income": ReportTypeInfo(
+        type="subscription_income", title="Simulated subscription income (not real payments)",
+        description="Simulated activation charges recorded each Philippine month for existing households matching the current location filter. Free activations have no payment. Cancellation does not simulate a refund. This is not real revenue; no payment provider is connected. Deleted households are excluded.",
+        uses_period=True,
+    ),
 }
 
 
@@ -77,8 +89,9 @@ class ReportService:
     reconcile with the rows and the selected filters.
     """
 
-    def __init__(self, report_repo: ReportRepository):
+    def __init__(self, report_repo: ReportRepository, clock: Callable[[], datetime] | None = None):
         self.repo = report_repo
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     def get_options(self) -> ReportOptions:
         """Available reports and filter values"""
@@ -120,6 +133,8 @@ class ReportService:
             "users": self._users,
             "appliances": self._appliances,
             "savings": self._savings,
+            "subscriptions": self._subscriptions,
+            "subscription_income": self._subscription_income,
         }
         columns, rows, totals = builders[report_type](households, user_ids, months)
 
@@ -130,7 +145,7 @@ class ReportService:
             from_month=months[0] if months else None,
             to_month=months[-1] if months else None,
             location=location,
-            generated_at=datetime.now(timezone.utc),
+            generated_at=utc(self.clock()),
             columns=columns,
             rows=rows,
             totals=totals,
@@ -306,6 +321,47 @@ class ReportService:
 
     # --- Export ---------------------------------------------------------------
 
+    def _subscriptions(self, _households: Records, user_ids: List[str], _months: List[str]) -> BuiltReport:
+        now = utc(self.clock())
+        accounts = {a["user_id"]: a for a in self.repo.list_subscription_accounts(user_ids)}
+        counts: dict[tuple[str, str, int], int] = defaultdict(int)
+        for user_id in user_ids:
+            current = active_current(accounts.get(user_id, {}), now)
+            plan = current["plan"] if current else free_plan().model_dump()
+            counts[(plan["code"], plan["name"], plan["monthly_price_centavos"])] += 1
+        rows: Rows = [{"plan_code": code, "plan": name, "households": count,
+                       "monthly_price_php": cents / 100, "monthly_run_rate_php": count * cents / 100}
+                      for (code, name, cents), count in sorted(counts.items())]
+        totals: dict[str, ReportValue] = {"plan_code": "", "plan": "Total", "households": len(user_ids),
+            "monthly_price_php": "", "monthly_run_rate_php": sum(key[2] * count for key, count in counts.items()) / 100}
+        columns = [ReportColumn(key="plan_code", label="Plan code", kind="text"),
+            ReportColumn(key="plan", label="Plan (price snapshot)", kind="text"),
+            ReportColumn(key="households", label="Households", kind="integer"),
+            ReportColumn(key="monthly_price_php", label="Demo monthly price (PHP)", kind="currency"),
+            ReportColumn(key="monthly_run_rate_php", label="Simulated monthly run rate (PHP)", kind="currency")]
+        return columns, rows, totals
+
+    def _subscription_income(self, _households: Records, user_ids: List[str], months: List[str]) -> BuiltReport:
+        start, end = ph_month_start(months[0]), ph_month_start(next_month(months[-1]))
+        cents: dict[str, int] = defaultdict(int)
+        counts: dict[str, int] = defaultdict(int)
+        for account in self.repo.list_subscription_accounts(user_ids, include_events=True):
+            for event in account.get("events", []):
+                if (event.get("demo_only") is True and event["kind"] == "activation"
+                        and start <= utc(event["created_at"]) < end and event["amount_centavos"] > 0):
+                    month = to_ph_month(event["created_at"])
+                    cents[month] += event["amount_centavos"]
+                    counts[month] += 1
+        rows: Rows = [{"month": month, "simulated_payments": counts[month],
+                       "simulated_income_php": cents[month] / 100, "real_income_php": 0} for month in months]
+        totals: dict[str, ReportValue] = {"month": "Total", "simulated_payments": sum(counts.values()),
+                                        "simulated_income_php": sum(cents.values()) / 100, "real_income_php": 0}
+        columns = [ReportColumn(key="month", label="Philippine month", kind="month"),
+            ReportColumn(key="simulated_payments", label="Simulated payments", kind="integer"),
+            ReportColumn(key="simulated_income_php", label="Simulated income (PHP; not real)", kind="currency"),
+            ReportColumn(key="real_income_php", label="Real income (PHP)", kind="currency")]
+        return columns, rows, totals
+
     @staticmethod
     def to_csv(report: ReportResponse) -> str:
         """The report as CSV: the same headers, rows and totals shown on screen"""
@@ -313,7 +369,9 @@ class ReportService:
         writer = csv.writer(buffer)
         writer.writerow([column.label for column in report.columns])
         for row in [*report.rows, report.totals]:
-            writer.writerow([row.get(column.key, "") for column in report.columns])
+            # Configurable plan names are untrusted spreadsheet text.
+            values = [row.get(column.key, "") for column in report.columns]
+            writer.writerow(["'" + value if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")) else value for value in values])
         return buffer.getvalue()
 
     @staticmethod

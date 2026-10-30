@@ -26,7 +26,7 @@ from app.database.models import (
     ApplianceInDB, BillInDB, SavingTipInDB, SavingTipSessionInDB, UserInDB, UserSettings,
 )
 from app.dependencies.auth import get_current_user
-from app.dependencies.services import get_saving_tip_service
+from app.dependencies.services import get_saving_tip_service, get_saving_tip_generation_service
 from app.dependencies.system import require_ai_enabled
 from app.repositories.appliance import ApplianceRepository
 from app.repositories.bill import BillRepository
@@ -82,6 +82,7 @@ def system():
         first_name="Private", last_name="User", is_active=True, barangay_city="Cebu", created_at=NOW)
     app.dependency_overrides[require_ai_enabled] = lambda: None
     app.dependency_overrides[get_saving_tip_service] = lambda: service
+    app.dependency_overrides[get_saving_tip_generation_service] = lambda: service
     with TestClient(app) as client:
         yield SimpleNamespace(db=db, service=service, client=client, now=now, who=who, model=structured)
     app.dependency_overrides.clear()

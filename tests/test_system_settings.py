@@ -30,7 +30,7 @@ import app.services.system_settings_service as system_module
 from app.core import config
 from app.core.security import hash_password
 from app.dependencies.auth import get_current_user
-from app.dependencies.services import get_agent_service, get_saving_tip_service
+from app.dependencies.services import get_agent_service, get_saving_tip_service, get_saving_tip_generation_service
 from app.dependencies.repositories import (
     get_system_settings_repository,
     get_audit_log_repository,
@@ -258,6 +258,7 @@ def test_ai_switch_blocks_chat_and_tip_generation():
     tips = MagicMock()
     app.dependency_overrides[get_agent_service] = lambda: agent
     app.dependency_overrides[get_saving_tip_service] = lambda: tips
+    app.dependency_overrides[get_saving_tip_generation_service] = lambda: tips
 
     chat = client.post("/agents/chat", json={"message": "Hi"})
     generate = client.post("/saving-tips/generate")

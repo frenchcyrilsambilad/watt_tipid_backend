@@ -85,3 +85,9 @@ challenges_collection.create_index(
     "user_id", unique=True, partialFilterExpression={"is_open": True}, name="one_open_challenge",
 )
 challenges_collection.create_index([("user_id", 1), ("started_at", -1)])
+
+# Demo-only plan catalogue and atomic account/receipt ledger.
+subscription_plans_collection: Collection = database["subscription_plans"]
+subscription_accounts_collection: Collection = database["subscription_accounts"]
+subscription_plans_collection.create_index("code", unique=True)
+subscription_accounts_collection.create_index("user_id", unique=True)

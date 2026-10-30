@@ -19,6 +19,8 @@ from app.database.mongodb import (
     bills_collection,
     conversations_collection,
     challenges_collection,
+    subscription_plans_collection,
+    subscription_accounts_collection,
 )
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
@@ -37,6 +39,7 @@ from app.repositories.support_ticket import SupportTicketRepository
 from app.repositories.bill import BillRepository
 from app.repositories.conversation import ConversationRepository
 from app.repositories.challenge import ChallengeRepository
+from app.repositories.subscription import SubscriptionRepository
 
 
 def get_user_repository() -> UserRepository:
@@ -97,6 +100,7 @@ def get_report_repository() -> ReportRepository:
         sessions=saving_tip_sessions_collection,
         tips=saving_tips_collection,
         bills=bills_collection,
+        subscription_accounts=subscription_accounts_collection,
     )
 
 
@@ -126,3 +130,7 @@ def get_conversation_repository() -> ConversationRepository:
 
 def get_challenge_repository() -> ChallengeRepository:
     return ChallengeRepository(challenges_collection)
+
+
+def get_subscription_repository() -> SubscriptionRepository:
+    return SubscriptionRepository(subscription_plans_collection, subscription_accounts_collection)

@@ -24,6 +24,7 @@ from app.repositories.refresh_token import RefreshTokenRepository
 from app.repositories.saving_tip import SavingTipRepository
 from app.repositories.saving_tip_session import SavingTipSessionRepository
 from app.repositories.user import UserRepository
+from app.repositories.subscription import SubscriptionRepository
 from app.schemas.admin_user import (
     AdminUserCreate,
     AdminUserListResponse,
@@ -77,6 +78,7 @@ class AdminUserService:
         conversation_repo: ConversationRepository | None = None,
         challenge_repo: ChallengeRepository | None = None,
         tip_guard_repo: SavingTipGuardRepository | None = None,
+        subscription_repo: SubscriptionRepository | None = None,
     ):
         self.user_repo = user_repo
         self.token_repo = token_repo
@@ -90,6 +92,7 @@ class AdminUserService:
         self.conversation_repo = conversation_repo
         self.challenge_repo = challenge_repo
         self.tip_guard_repo = tip_guard_repo
+        self.subscription_repo = subscription_repo
 
     @staticmethod
     def _to_response(user: UserInDB) -> AdminUserResponse:
@@ -272,6 +275,8 @@ class AdminUserService:
             self.challenge_repo.delete_all_by_user(user_id)
         if self.tip_guard_repo is not None:
             self.tip_guard_repo.delete_all_by_user(user_id)
+        if self.subscription_repo is not None:
+            self.subscription_repo.delete_all_by_user(user_id)
         self.user_repo.delete_user(user_id)
         await self._clear_cached_user(user_id)
         logger.info("Admin %s deleted user %s and their records", admin.id, user_id)
