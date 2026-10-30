@@ -23,7 +23,8 @@ advice has no peso amount and never contributes to totals.
 The household's latest eligible saved bill supplies additional AI context.
 Selection uses billing-period end date (then ID for deterministic ties), and
 ignores future-ended periods, malformed evidence and other households' bills.
-Bill days are inclusive, matching My Bills. The bill is normalized to 30 days for
+Bill days use the reviewed printed count when available; otherwise they retain
+the legacy inclusive-date convention. The bill is normalized to 30 days for
 context when its period differs; the original dates, kWh and amount are retained.
 
 The bill's amount/kWh includes all charges. It is **not substituted for the

@@ -56,7 +56,7 @@ def get_appliance_repository() -> ApplianceRepository:
 
 def get_monthly_energy_repository() -> MonthlyEnergyRepository:
     """Dependency provider for MonthlyEnergyRepository"""
-    return MonthlyEnergyRepository(monthly_energy_collection)
+    return MonthlyEnergyRepository(monthly_energy_collection, bills_collection)
 
 
 def get_saving_tip_repository() -> SavingTipRepository:
@@ -96,6 +96,7 @@ def get_report_repository() -> ReportRepository:
         appliances=appliances_collection,
         sessions=saving_tip_sessions_collection,
         tips=saving_tips_collection,
+        bills=bills_collection,
     )
 
 

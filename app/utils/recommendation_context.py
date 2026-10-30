@@ -10,13 +10,14 @@ from app.database.models import ApplianceInDB, BillInDB
 from app.schemas.recommendation_basis import RecommendationBasis, RecommendationBillBasis
 from app.utils.energy_calc import calculate_appliance_kwh
 from app.utils.household_snapshot import generate_household_snapshot_version
+from app.utils.bill_period import bill_period_days
 
 PH_TIME = timezone(timedelta(hours=8))
 
 
 def bill_basis(bill: BillInDB) -> RecommendationBillBasis | None:
     try:
-        days = (date.fromisoformat(bill.billing_period_end) - date.fromisoformat(bill.billing_period_start)).days + 1
+        days = bill_period_days(bill.billing_period_start, bill.billing_period_end, bill.billing_days)
         if not 1 <= days <= 63 or not math.isfinite(bill.kwh) or bill.kwh <= 0:
             return None
         if not math.isfinite(bill.amount_due_php) or bill.amount_due_php < 0:

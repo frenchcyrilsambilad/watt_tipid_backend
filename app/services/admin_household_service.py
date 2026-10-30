@@ -6,6 +6,7 @@ import logging
 from typing import Optional
 
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 
 from app.database.models import AuditCategory, UserInDB
 from app.repositories.audit_log import AuditLogRepository
@@ -21,6 +22,8 @@ from app.schemas.energy import ApplianceResponse, ApplianceUpdate
 from app.services.admin_user_service import to_admin_user_response
 from app.services.appliance_service import ApplianceService
 from app.services.dashboard_service import DashboardService
+from app.services.bill_service import BillService
+from app.schemas.bill import BillCreate
 
 logger = logging.getLogger(__name__)
 
@@ -40,12 +43,14 @@ class AdminHouseholdService:
         appliance_service: ApplianceService,
         dashboard_service: DashboardService,
         audit_repo: AuditLogRepository,
+        bill_service: BillService | None = None,
     ):
         self.user_repo = user_repo
         self.energy_repo = energy_repo
         self.appliance_service = appliance_service
         self.dashboard_service = dashboard_service
         self.audit = audit_repo
+        self.bill_service = bill_service
 
     def _get_user_or_404(self, user_id: str) -> UserInDB:
         user = self.user_repo.get_by_id(user_id)
@@ -112,15 +117,28 @@ class AdminHouseholdService:
         cost = (
             data.cost_php
             if data.cost_php is not None
-            else data.kwh * (rate or user.settings.electricity_rate_php_kwh)
+            else data.kwh * (rate if rate is not None else user.settings.electricity_rate_php_kwh)
         )
-        saved = self.energy_repo.upsert_trend(
-            user_id=user_id,
-            month=month,
-            kwh=data.kwh,
-            cost_php=cost,
-            rate_php_kwh=rate,
-        )
+        if record.is_bill_linked and self.bill_service is not None:
+            bill = self.bill_service.bill_repo.get_for_user(record.source_bill_id or "", user_id)
+            if not bill:
+                raise HTTPException(409, "The bill changed. Reload the household before correcting it.")
+            try:
+                correction = BillCreate.model_validate(dict(
+                    provider=bill.provider, billing_period_start=bill.billing_period_start,
+                    billing_period_end=bill.billing_period_end, billing_days=bill.billing_days,
+                    kwh=data.kwh, amount_due_php=cost, due_date=bill.due_date, source=bill.source,
+                    edited_fields=sorted(set(bill.edited_fields) | {"kwh", "amount_due_php"}),
+                    replace_existing=True, expected_bill_id=bill.id, expected_updated_at=bill.updated_at))
+            except ValidationError as exc:
+                raise HTTPException(422, "This bill's dates or values need review in My Bills before its totals can be corrected.") from exc
+            self.bill_service.save_bill(User(**user.model_dump(exclude={"password"})), correction)
+            saved = self.energy_repo.get_trend(user_id, month)
+            if saved is None:
+                raise HTTPException(409, "The bill changed. Reload the household before correcting it.")
+        else:
+            saved = self.energy_repo.upsert_trend(
+                user_id=user_id, month=month, kwh=data.kwh, cost_php=cost, rate_php_kwh=rate)
         logger.info("Admin %s corrected %s bill of user %s", admin.id, month, user_id)
         self.audit.record(
             admin, AuditCategory.HOUSEHOLD_DATA, "household.bill.update",

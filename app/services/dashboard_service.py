@@ -91,7 +91,8 @@ class DashboardService:
         # 5. Fetch historical trend logs from monthly_energy
         trends = self.monthly_energy_repo.get_user_trends(user_id)
         monthly_trend = [
-            MonthlyTrendItem(month=t.month, kwh=t.kwh, cost=t.cost_php) for t in trends
+            MonthlyTrendItem(month=t.month, kwh=t.kwh, cost=t.cost_php,
+                             source_bill_id=t.source_bill_id, is_bill_linked=t.is_bill_linked) for t in trends
         ]
 
         # Automatically include current month's calculated projection if not explicitly logged

@@ -24,6 +24,7 @@ class BillSnapshot(BaseModel):
     period_start: date
     period_end: date
     days: int
+    day_count_source: Literal["printed", "date_range_inclusive"] = "date_range_inclusive"
     kwh: float
     amount_due_php: float
     kwh_per_day: float

@@ -4,7 +4,7 @@ Households scan a photo or PDF of their electricity bill. Gemini reads it, the h
 
 ## Endpoints (signed-in households)
 
-- `POST /bills/extract`: multipart `file` (JPG, PNG, WEBP, HEIC or PDF, up to 4 MB). Returns `provider`, `billing_period_start`, `billing_period_end`, `kwh`, `amount_due_php`, `due_date`, plus `missing_fields`, `unclear_fields` and `provider_from_profile`. **Nothing is saved.**
+- `POST /bills/extract`: multipart `file` (JPG, PNG, WEBP, HEIC or PDF, up to 4 MB). Returns `provider`, `billing_period_start`, `billing_period_end`, `kwh`, `amount_due_php`, `due_date`, optional `billing_days`, plus `missing_fields`, `unclear_fields`, `review_warnings` and `provider_from_profile`. **Nothing is saved.**
 - `POST /bills`: saves a reviewed bill (`source` is `scanned` or `manual`, and `edited_fields` lists what the household corrected). Returns 409 with `existing_bill_id` if that billing month already has a bill, unless `replace_existing` is true.
 - `GET /bills`: the household's bills, newest first, each with a `comparison` to the previous bill.
 - `DELETE /bills/{id}`: deletes one of the household's own bills.
@@ -28,8 +28,12 @@ Households scan a photo or PDF of their electricity bill. Gemini reads it, the h
   - Deleting a bill keeps that monthly record.
 - **Validation:**
   - The period must end after it starts, and can't be longer than 62 days.
-  - The due date can't be before the period.
+  - The due date can't be before the period ends; the period end cannot be in the future.
   - kWh must be above 0, and the amount can't be negative.
+  - Printed billing days can be reviewed/saved. Legacy records without them keep the inclusive-date assumption.
+
+See [bill-processing reliability and Lance's handoff](bill-processing-reliability.md)
+for retry-safe saves, replacement preconditions, history consistency and new fields.
 
 Account deletion also deletes the household's bills.
 

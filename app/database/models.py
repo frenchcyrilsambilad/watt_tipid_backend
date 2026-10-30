@@ -171,6 +171,8 @@ class MonthlyEnergyInDB(BaseModel):
         None, description="Electricity rate in PHP/kWh"
     )
     created_at: Optional[datetime] = Field(None, description=CREATED_AT_DESC)
+    source_bill_id: Optional[str] = None
+    is_bill_linked: bool = False
 
 
 class SavingTipSessionInDB(BaseModel):
@@ -537,6 +539,7 @@ class BillInDB(BaseModel):
     kwh: float = Field(..., description="Total kWh used in the period")
     amount_due_php: float = Field(..., description="Total amount due in PHP")
     due_date: str = Field(..., description="Payment due date (YYYY-MM-DD)")
+    billing_days: Optional[int] = Field(None, ge=1, le=63, description="Reviewed day count printed on the bill")
     source: BillSource = Field(..., description="scanned (AI-read) or manual")
     edited_fields: List[str] = Field(
         default_factory=list, description="Fields the household corrected after scanning"

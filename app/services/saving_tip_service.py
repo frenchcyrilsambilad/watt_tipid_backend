@@ -498,7 +498,7 @@ class SavingTipService:
             bill = context.basis.bill
             bill_text = (
                 f"Latest saved bill ({bill.provider}): {bill.billing_period_start} to {bill.billing_period_end} "
-                f"({bill.period_days} inclusive days), {bill.kwh} kWh, PHP {bill.amount_due_php}. "
+                f"({bill.period_days} billing days), {bill.kwh} kWh, PHP {bill.amount_due_php}. "
                 f"Average {bill.kwh / bill.period_days:.4f} kWh/day. "
                 f"Normalized 30 days: {bill.normalized_30_day_kwh:.4f} kWh, PHP {bill.normalized_30_day_amount_php:.2f}. "
                 f"Effective total price PHP {bill.effective_total_price_php_kwh:.6f}/kWh includes other charges; "
