@@ -64,3 +64,10 @@ Existing reviewed frontend #16 → backend #11 → frontend #17 must land first.
 ## French's next backend batch - 31 October 2026
 
 The demo subscription backend and business reports are implemented; see [Lance's endpoint/UX handoff](demo-subscriptions.md). Plan names, prices and inclusions are configurable rather than hard-coded as approved values. Existing feature restrictions remain off. Validation: 509 isolated tests, mypy across 130 source files, and a cookie-authenticated disposable-account journey through activation, duplicate retry, reports, cancellation and CSV export. Lance can build his demo interfaces against this contract in parallel with final plan decisions. No production merge/deployment has been performed.
+
+
+## Frontend handoff follow-up
+
+Lance reports two local frontend commits (`7e4f13d`, `461f7e7`) with UI polish and demo plan screens. GitHub frontend #18 has not yet received those commits, so their build/print/journey results remain teammate-reported pending independent code review. The local repository folder has been requested from French.
+
+The two backend issues in that handoff are fixed in backend #13: saved-tip reads/updates work without Gemini configuration, and nested subscription timestamps retain UTC after MongoDB reads. The default MongoDB codec is now explicitly covered. Validation: 516 isolated tests, clean type checking and a signed-in disposable-account check. No production merge or live data change was made.

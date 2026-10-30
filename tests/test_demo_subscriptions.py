@@ -374,3 +374,33 @@ def test_deleting_household_removes_its_demo_ledger(setup):
     asyncio.run(management.delete_user(admin, actor.id))
     assert db.accounts.find_one({"user_id": actor.id}) is None
     assert reports.build("subscription_income", "2026-11", "2026-11", None).totals["simulated_income_php"] == 0
+
+
+def test_subscription_repository_restores_utc_for_default_mongo_codec():
+    # Real MongoClient defaults to naive UTC. The previous fixture's tz_aware=True
+    # hid this: first responses were aware but stored/replayed receipts were not.
+    db = mongomock.MongoClient(tz_aware=False).watttipid_dev_utc_receipts
+    db.plans.create_index("code", unique=True)
+    db.accounts.create_index("user_id", unique=True)
+    users = UserRepository(db.users)
+    users.create_user(UserInDB(id="one", email="one@example.com", first_name="Demo", last_name="UTC"))
+    actor = User(id="one", email="one@example.com", first_name="Demo", last_name="UTC", is_active=True,
+                 barangay_city="Test", created_at=NOW)
+    admin = actor.model_copy(update={"id": "admin", "role": UserRole.ADMIN})
+    repo = SubscriptionRepository(db.plans, db.accounts)
+    service = SubscriptionService(repo, users, lambda: NOW)
+    publish(service, admin)
+    data = activation()
+    first = service.activate(actor, actor.id, data)
+    assert db.accounts.find_one({"user_id": actor.id})["events"][0]["created_at"].tzinfo is None
+    assert repo.get_plan("demo-standard")["created_at"].tzinfo is not None
+    for receipt in [first, service.activate(actor, actor.id, data)]:
+        for stamp in [receipt.event.created_at, receipt.event.period_start, receipt.event.period_end, receipt.state.period_end]:
+            assert stamp.tzinfo is not None and stamp.utcoffset() == timedelta(0)
+        assert receipt.event.created_at == NOW
+    history = service.history(actor.id, 0, 20)
+    assert history.events[0].created_at == NOW
+    assert history.events[0].period_start.tzinfo is not None
+    assert service.state(actor.id).period_end.tzinfo is not None
+    service.cancel(actor, actor.id, cancel_action(1))
+    assert all(event.created_at.tzinfo is not None for event in service.history(actor.id, 0, 20).events)

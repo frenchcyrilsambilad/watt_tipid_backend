@@ -87,7 +87,7 @@ class SavingTipService:
         appliance_repo: ApplianceRepository,
         user_repo: UserRepository,
         web_search_service: WebSearchService,
-        model: BaseChatModel,
+        model: BaseChatModel | None,
         bill_repo: BillRepository | None = None,
         guard_repo: SavingTipGuardRepository | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
@@ -331,6 +331,8 @@ class SavingTipService:
         Validates requirements and starts async household saving tips analysis.
         Returns immediately with session information (202 Accepted pattern).
         """
+        if self.model is None:
+            raise HTTPException(503, "AI generation is not configured. Saved tips and reports are still available.")
         appliances = self.appliance_repo.get_user_appliances(user_id)
         active_appliances = [app for app in appliances if app.is_active]
 
@@ -518,6 +520,8 @@ class SavingTipService:
         self, context: HouseholdAnalysisContext
     ) -> HouseholdEvaluationResult:
         """Invoke Gemini with structured output for household evaluation."""
+        if self.model is None:
+            raise HTTPException(503, "AI generation is not configured")
         user_prompt = self._build_household_prompt(context)
         structured_model = self.model.with_structured_output(HouseholdEvaluationResult)
         result = await structured_model.ainvoke(

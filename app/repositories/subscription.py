@@ -1,8 +1,20 @@
 """Atomic demo account state and event ledger, with no payment-provider integration."""
 
 from typing import Any
+from datetime import datetime, timezone
 from pymongo.collection import Collection
 from pymongo.errors import DuplicateKeyError
+
+
+def restore_utc(value: Any) -> Any:
+    """Mongo's default codec returns naive UTC, including nested receipt timestamps."""
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    if isinstance(value, dict):
+        return {key: restore_utc(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [restore_utc(item) for item in value]
+    return value
 
 
 class SubscriptionRepository:
@@ -11,11 +23,11 @@ class SubscriptionRepository:
         self.accounts = accounts
 
     def list_plans(self, published_only: bool) -> list[dict[str, Any]]:
-        return list(self.plans.find({"is_published": True} if published_only else {}, {"_id": 0})
-                    .sort([("monthly_price_centavos", 1), ("code", 1)]))
+        return restore_utc(list(self.plans.find({"is_published": True} if published_only else {}, {"_id": 0})
+                    .sort([("monthly_price_centavos", 1), ("code", 1)])))
 
     def get_plan(self, code: str) -> dict[str, Any] | None:
-        return self.plans.find_one({"code": code}, {"_id": 0})
+        return restore_utc(self.plans.find_one({"code": code}, {"_id": 0}))
 
     def create_plan(self, doc: dict[str, Any]) -> bool:
         try:
@@ -29,7 +41,7 @@ class SubscriptionRepository:
                                      {"$set": fields, "$inc": {"version": 1}}).matched_count == 1
 
     def get_account(self, user_id: str) -> dict[str, Any]:
-        return self.accounts.find_one({"user_id": user_id}, {"_id": 0}) or {
+        return restore_utc(self.accounts.find_one({"user_id": user_id}, {"_id": 0})) or {
             "user_id": user_id, "version": 0, "current": None, "events": [],
         }
 

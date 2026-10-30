@@ -7,7 +7,7 @@ from typing import List, Annotated
 from fastapi import APIRouter, Depends, status, BackgroundTasks
 from app.dependencies.auth import get_current_user
 from app.dependencies.system import require_ai_enabled
-from app.dependencies.services import get_saving_tip_service
+from app.dependencies.services import get_saving_tip_service, get_saving_tip_generation_service
 from app.schemas.auth import User
 from app.schemas.saving_tip import (
     SavingTipResponse,
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/saving-tips", tags=["Saving Tips"])
 async def generate_saving_tips(
     current_user: Annotated[User, Depends(get_current_user)],
     background_tasks: BackgroundTasks,
-    saving_tip_service: Annotated[SavingTipService, Depends(get_saving_tip_service)],
+    saving_tip_service: Annotated[SavingTipService, Depends(get_saving_tip_generation_service)],
 ):
     """
     Trigger on-demand household energy analysis for all active user appliances.

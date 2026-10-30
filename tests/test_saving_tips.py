@@ -39,7 +39,7 @@ from app.services.saving_tip_service import SavingTipService
 from app.utils.household_snapshot import generate_household_snapshot_version
 from app.main import app
 from app.dependencies.auth import get_current_user
-from app.dependencies.services import get_saving_tip_service
+from app.dependencies.services import get_saving_tip_service, get_saving_tip_generation_service
 
 
 @pytest.fixture
@@ -284,6 +284,7 @@ def test_router_get_saving_tips_summary():
 
     app.dependency_overrides[get_current_user] = lambda: mock_user
     app.dependency_overrides[get_saving_tip_service] = lambda: mock_service
+    app.dependency_overrides[get_saving_tip_generation_service] = lambda: mock_service
 
     client = TestClient(app)
     response = client.get("/saving-tips/summary")

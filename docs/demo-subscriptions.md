@@ -145,6 +145,15 @@ Suggested UI wording: **“Activate demo plan — no real payment”**, **“Sim
 
 MongoDB collections: `subscription_plans` (unique `code`) and `subscription_accounts` (unique `user_id`). Each account stores current state, a version and an append-only event array, committed atomically. Internal events retain actor ID/role. The bounded demo ledger permits 500 events per account, then rejects new actions without pruning records. This is a capstone demonstration, not production billing infrastructure.
 
-Verified with 509 isolated backend tests and a clean mypy check across 130 source files. Checks include price snapshots, duplicate/concurrent requests, stale updates, cancellation/expiry/manual renewal, Philippine month boundaries, leap years, role/household isolation, formula-safe CSV, report reconciliation and deletion cleanup. A separate cookie-authenticated in-memory journey passed: sign in → admin draft/publish → household activation/retry → history → admin reports → cancellation → matching CSV.
+Verified with 516 isolated backend tests and a clean mypy check across 130 source files. Checks include price snapshots, duplicate/concurrent requests, stale updates, cancellation/expiry/manual renewal, Philippine month boundaries, leap years, role/household isolation, formula-safe CSV, report reconciliation and deletion cleanup. A separate cookie-authenticated in-memory journey passed: sign in → admin draft/publish → household activation/retry → history → admin reports → cancellation → matching CSV.
 
 No private credentials, production database, real AI request or payment provider was used. This PR is stacked on backend #12. Merge only after the prior release is reviewed/approved; Lance's subscription screens should target this contract. Final plan enforcement, actual commercial prices, real payments, automatic rate fetching and final browser acceptance remain outside this implemented batch.
+
+
+## Integration fixes from the frontend handoff
+
+Saved-tip reads, summaries, analysis status and completion updates no longer construct Gemini. Only `/saving-tips/generate` resolves the AI provider; missing key/model configuration returns a clear 503 before claiming a session or starting a cooldown. Configured generation is covered separately with a mocked provider. No extra AI permission or quota bypass is introduced.
+
+All subscription repository reads restore UTC on nested MongoDB datetimes, including current periods, history and replayed receipts. API timestamps carry a timezone after default-codec MongoDB reads, matching first activation responses. A dedicated regression uses `tz_aware=False`, which the earlier aware-only fixture did not cover. Frontend UTC fallbacks may remain for compatibility with older deployments.
+
+Both fixes were reproduced before editing, then verified with 516 backend tests, mypy, and a separate cookie-authenticated in-memory check with no Gemini key and default MongoDB date handling. They are included in backend #13. Lance's newer frontend commits still need their separate code review before merge.
