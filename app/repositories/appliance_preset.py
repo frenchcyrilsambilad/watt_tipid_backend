@@ -38,7 +38,9 @@ class AppliancePresetRepository:
 
     def create(self, preset: AppliancePresetInDB) -> None:
         """Insert a new preset"""
-        self.collection.insert_one(preset.model_dump())
+        doc = preset.model_dump()
+        doc.update(preset.mongo_source())
+        self.collection.insert_one(doc)
 
     def update(self, preset_id: str, fields: dict[str, Any]) -> bool:
         """Set fields on a preset"""

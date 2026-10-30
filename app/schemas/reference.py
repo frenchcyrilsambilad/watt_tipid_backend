@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 from app.constants.appliance import APPLIANCE_CATEGORIES
+from app.schemas.reference_source import ReferenceSource
 
 RateStatus = Literal["upcoming", "current", "past"]
 
@@ -23,7 +24,7 @@ def _strip_required(value: str) -> str:
     return value
 
 
-class AppliancePresetCreate(BaseModel):
+class AppliancePresetCreate(ReferenceSource):
     """Admin request to add a common appliance households can pick from"""
 
     name: str = Field(..., min_length=1, max_length=80)
@@ -36,7 +37,7 @@ class AppliancePresetCreate(BaseModel):
     _check_category = field_validator("category")(_validate_category)
 
 
-class AppliancePresetUpdate(BaseModel):
+class AppliancePresetUpdate(ReferenceSource):
     """Admin request to edit a preset; omitted fields stay unchanged"""
 
     name: Optional[str] = Field(default=None, min_length=1, max_length=80)
@@ -58,7 +59,7 @@ class AppliancePresetUpdate(BaseModel):
         return None if value is None else _validate_category(value)
 
 
-class AppliancePresetResponse(BaseModel):
+class AppliancePresetResponse(ReferenceSource):
     """Appliance preset with its estimated monthly kWh"""
 
     id: str
@@ -71,7 +72,7 @@ class AppliancePresetResponse(BaseModel):
     updated_at: datetime
 
 
-class ElectricityRateCreate(BaseModel):
+class ElectricityRateCreate(ReferenceSource):
     """Admin request to record a provider's rate from a given date"""
 
     provider: str = Field(..., min_length=1, max_length=60)
@@ -88,7 +89,7 @@ class ElectricityRateCreate(BaseModel):
         return value.strip()
 
 
-class ElectricityRateUpdate(BaseModel):
+class ElectricityRateUpdate(ReferenceSource):
     """Admin request to edit a rate. Rates already in effect only accept notes."""
 
     rate_php_per_kwh: Optional[float] = Field(default=None, gt=0, le=100)
@@ -102,7 +103,7 @@ class ElectricityRateUpdate(BaseModel):
         return None if value is None else value.strip()
 
 
-class ElectricityRateResponse(BaseModel):
+class ElectricityRateResponse(ReferenceSource):
     """Rate record with its derived effective period"""
 
     id: str
@@ -119,7 +120,7 @@ class ElectricityRateResponse(BaseModel):
     updated_at: datetime
 
 
-class CurrentRateResponse(BaseModel):
+class CurrentRateResponse(ReferenceSource):
     """The rate a provider charges today, for households"""
 
     provider: str

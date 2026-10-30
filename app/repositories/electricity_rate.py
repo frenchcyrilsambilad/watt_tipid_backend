@@ -45,7 +45,9 @@ class ElectricityRateRepository:
 
     def create(self, rate: ElectricityRateInDB) -> None:
         """Insert a new rate record"""
-        self.collection.insert_one(rate.model_dump())
+        doc = rate.model_dump()
+        doc.update(rate.mongo_source())
+        self.collection.insert_one(doc)
 
     def update(self, rate_id: str, fields: dict[str, Any]) -> bool:
         """Set fields on a rate record"""

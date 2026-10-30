@@ -109,6 +109,7 @@ class ReferenceDataService:
         """Edit a preset"""
         preset = self._get_preset_or_404(preset_id)
         changes = data.model_dump(exclude_unset=True, exclude_none=True)
+        changes.update(data.mongo_source())
         if "name" in changes:
             self._ensure_unique_preset_name(changes["name"], exclude_id=preset_id)
         if changes:
@@ -207,6 +208,7 @@ class ReferenceDataService:
             rate_php_per_kwh=data.rate_php_per_kwh,
             effective_from=effective_from,
             notes=data.notes,
+            **data.mongo_source(),
             created_by=admin.id,
             updated_by=admin.id,
         )
@@ -224,8 +226,9 @@ class ReferenceDataService:
         """Edit an upcoming rate, or only the notes of a rate already in effect"""
         rate = self._get_rate_or_404(rate_id)
         changes = data.model_dump(exclude_unset=True, exclude_none=True)
+        changes.update(data.mongo_source())
 
-        if self._has_started(rate) and set(changes) - {"notes"}:
+        if self._has_started(rate) and set(changes) - {"notes", "source_name", "source_url", "source_checked_on", "assumptions"}:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=RATE_LOCKED_DETAIL
             )
