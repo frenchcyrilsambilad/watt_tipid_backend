@@ -13,13 +13,17 @@ DEFAULT_CATALOGUE = Path(__file__).resolve().parents[2] / "data" / "review-catal
 
 def validate_catalogue(path: Path) -> dict[str, int]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    if data["status"] != "proposal_not_approved":
-        raise ValueError("This review file must remain explicitly unapproved")
+    if data["status"] != "prices_confirmed_inclusions_pending":
+        raise ValueError("This review file must keep benefits and limits explicitly pending")
     plans = [PlanCreate.model_validate(row) for row in data["draft_plan_payloads"]]
     if any(plan.is_published or plan.code == "free" for plan in plans):
         raise ValueError("Review plans must be drafts and must not replace reserved Free access")
     if len({plan.code for plan in plans}) != len(plans):
         raise ValueError("Duplicate draft plan codes")
+    prices = {"free": data["proposed_free_plan"]["monthly_price_centavos"],
+              **{plan.code: plan.monthly_price_centavos for plan in plans}}
+    if prices != data["confirmed_demo_prices_centavos"]:
+        raise ValueError("Draft prices must match the recorded demo-price confirmation")
     presets = [AppliancePresetCreate.model_validate(row["payload"]) for row in data["appliance_presets"]]
     if any(p.is_active or not all((p.source_name, p.source_url, p.source_checked_on, p.assumptions)) for p in presets):
         raise ValueError("Review presets must be inactive and retain their citations and assumptions")

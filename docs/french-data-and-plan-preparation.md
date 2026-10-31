@@ -4,11 +4,11 @@ The previous six-PR release is live. Frontend #16/#17/#18 and backend #11/#12/#1
 
 This batch supplies a reviewable data catalogue, validates its payloads against the existing API schemas, and prepares the decisions needed before publication. It does not change live records or require a Vercel deployment.
 
-## Proposed demo plans
+## Confirmed demo prices and proposed benefits
 
-These prices and allocations are a proposal, not approved group decisions. They have no claim of market validation. No real payments are involved.
+French confirmed Free PHP 0, Standard PHP 99/month and Premium PHP 199/month as demo presentation values on 31 October 2026. Benefits and appliance limits remain proposals awaiting a separate group decision. These sample prices have no claim of market validation. No real payments are involved.
 
-| Plan | Proposed sample monthly price | Proposed appliance records | Proposed inclusions |
+| Plan | Confirmed sample monthly price | Proposed appliance records | Proposed inclusions |
 | --- | --- | --- | --- |
 | Free | PHP 0 | 5 | Estimates, bill scanning, saving tips |
 | Standard | PHP 99 | 15 | Free features plus saved chats, savings reports and printable guide |
@@ -47,13 +47,13 @@ Recommended procedure pending adviser confirmation: check the official monthly s
 
 ## Adviser message ready to send
 
-> Good day, Sir/Ma'am. We have implemented WattTipid's demo subscription tracking, subscriber/income reports, source citations and replacement comparisons. The demo does not collect real money. Our proposed sample plans are Free (PHP 0, 5 appliance records), Standard (PHP 99/month, 15 records), and Premium (PHP 199/month, 50 records), with benefits shown in the attached plan table. May we confirm whether this proposal is suitable for the capstone? For electricity rates, is an administrator-reviewed monthly update from the official utility schedule acceptable, or must the system fetch rates automatically? If automatic updates are required, which providers, schedule and fallback behavior should we support? Finally, which screen contained the long text mentioned during consultation, and what should be shortened? We will retain existing feature access until the plan rules are agreed and implemented.
+> Good day, Sir/Ma'am. We have implemented WattTipid's demo subscription tracking, subscriber/income reports, source citations and replacement comparisons. The demo does not collect real money. We selected sample prices of Free PHP 0, Standard PHP 99/month and Premium PHP 199/month. The proposed limits are 5, 15 and 50 appliance records respectively, with benefits shown in the attached plan table. May we confirm whether this allocation is suitable for the capstone? For electricity rates, is an administrator-reviewed monthly update from the official utility schedule acceptable, or must the system fetch rates automatically? If automatic updates are required, which providers, schedule and fallback behavior should we support? Finally, which screen contained the long text mentioned during consultation, and what should be shortened? We will retain existing feature access until the plan rules are agreed and implemented.
 
 This message is prepared only; it has not been sent.
 
 ## Lance's handoff
 
-> The reference catalogue and proposed demo plan table are ready for review. Use the exact source labels and power assumptions; do not describe rated/max power as measured consumption. Please review how model/source/assumption text fits on phones, plan comparisons, demo labels, and printed reports. Current feature access is unchanged, so do not show plan locks or unlimited AI claims. The plan prices and future limits remain proposals. Please identify the exact long-text screen with our adviser. Backend source storage, comparisons and demo APIs are already live; no new API is required for these review payloads.
+> The reference catalogue and demo plan table are ready for review. French confirmed demo prices of Free PHP 0, Standard PHP 99/month and Premium PHP 199/month; future limits and benefits remain proposals. Use the exact source labels and power assumptions; do not describe rated/max power as measured consumption. Please review how model/source/assumption text fits on phones, plan comparisons, demo labels, and printed reports. Current feature access is unchanged, so do not show plan locks or unlimited AI claims. Please identify the exact long-text screen with our adviser. Backend source storage, comparisons and demo APIs are already live; no new API is required for these review payloads.
 
 ## Verification and remaining work
 
@@ -67,4 +67,4 @@ This command imports only schema modules, reads the JSON, validates draft plans/
 
 Verification completed: catalogue validation (2 draft plans, 4 inactive presets, 1 evidence-only rate), mypy for the new checker, and a separate in-memory service journey. The journey preserved source dates/assumptions on round trips, hid drafts from household listings, reconciled the scenario to 32.28 kWh, and recorded a synthetic activation as 9900 centavos with real payments/access enforcement off. No rate was imported. No live database, API key, AI request, email or browser session was used. Existing 516 backend regressions passed for the preceding production release; that full suite was not repeated for this data/documentation batch.
 
-Completed here: proposed plan allocation, machine-readable draft payloads, four model-specific citations, a dated utility evidence record, an offline schema check and adviser/Lance handoffs. Still human-dependent: final group plan choices, actual household observations, confirmed utility dates and adviser clarification. Final mobile/print acceptance remains separate.
+Completed here: confirmed sample prices, proposed plan allocation, machine-readable draft payloads, four model-specific citations, a dated utility evidence record, an offline schema check and adviser/Lance handoffs. Still human-dependent: group approval of benefits/limits, actual household observations, confirmed utility dates and adviser clarification. Final mobile/print acceptance remains separate.

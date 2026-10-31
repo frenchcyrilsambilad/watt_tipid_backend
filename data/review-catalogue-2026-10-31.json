@@ -1,7 +1,8 @@
 {
   "reviewed_on": "2026-10-31",
-  "status": "proposal_not_approved",
-  "usage": "Review material only. No automatic database import, publication, access restriction or real charge.",
+  "status": "prices_confirmed_inclusions_pending",
+  "usage": "The owner confirmed demo prices only. Benefits and limits remain proposals. No automatic database import, publication, access restriction or real charge.",
+  "confirmed_demo_prices_centavos": {"free": 0, "standard": 9900, "premium": 19900},
   "proposed_free_plan": {
     "name": "Free",
     "monthly_price_centavos": 0,
@@ -110,7 +111,7 @@
     }
   ],
   "remaining_decisions": [
-    "Group approval of plan names, sample prices, appliance limits and future feature allocation",
+    "Group approval of appliance limits and future feature allocation; demo tier prices are confirmed",
     "Adviser confirmation: dated administrator-reviewed utility rates or automatic fetching required",
     "Exact rate effective dates, components and customer-class applicability",
     "Actual household model labels, usage/quantity observations and measurement dates",
