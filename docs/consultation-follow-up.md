@@ -1,5 +1,7 @@
 # Consultation follow-up — 30 October 2026
 
+**Status update — 31 October 2026:** frontend #16/#17/#18 and backend #11/#12/#13 are merged and live. Later statements in this document about pending pushes, reviews or release approvals are historical. The next data/plan preparation and remaining human decisions are recorded in [French's preparation handoff](french-data-and-plan-preparation.md). Current access remains unchanged; subscriptions remain demo-only.
+
 Source: the group's consultation notes and unverified transcript draft. Clear requests are tracked below; uncertain speech is not treated as a confirmed requirement. The group has confirmed **demo subscriptions only, with no real charges**. Final plan benefits/prices and automatic-rate requirements are still unanswered.
 
 ## French and Lance's full work list

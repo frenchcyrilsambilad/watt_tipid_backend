@@ -1,0 +1,119 @@
+{
+  "reviewed_on": "2026-10-31",
+  "status": "proposal_not_approved",
+  "usage": "Review material only. No automatic database import, publication, access restriction or real charge.",
+  "proposed_free_plan": {
+    "name": "Free",
+    "monthly_price_centavos": 0,
+    "appliance_limit": 5,
+    "included_features": ["estimates", "bill_scanning", "savings_tips"],
+    "note": "Future proposal only. The reserved live Free plan still retains every existing feature; these restrictions are not enabled."
+  },
+  "draft_plan_payloads": [
+    {
+      "code": "standard",
+      "name": "Standard",
+      "description": "Proposed capstone demo: 15 appliance records, estimates, bill scans, saving tips, saved chats, savings reports and printable guide. No real payment; proposed restrictions are not enabled.",
+      "monthly_price_centavos": 9900,
+      "appliance_limit": 15,
+      "included_features": ["estimates", "bill_scanning", "savings_tips", "saved_chats", "savings_reports", "printable_guide"],
+      "is_published": false
+    },
+    {
+      "code": "premium",
+      "name": "Premium",
+      "description": "Proposed capstone demo: 50 appliance records, Standard features, replacement comparisons and the 30-day challenge. No real payment; proposed restrictions are not enabled.",
+      "monthly_price_centavos": 19900,
+      "appliance_limit": 50,
+      "included_features": ["estimates", "bill_scanning", "savings_tips", "saved_chats", "savings_reports", "printable_guide", "replacement_comparison", "challenge"],
+      "is_published": false
+    }
+  ],
+  "appliance_presets": [
+    {
+      "model": "Panasonic F-405SS",
+      "rating_basis": "Manufacturer maximum electrical power, not measured average consumption",
+      "evidence_method": "Official manufacturer specification indexed in web search; direct page fetch timed out",
+      "payload": {
+        "name": "Panasonic F-405SS stand fan (maximum power)",
+        "category": "Cooling",
+        "wattage_watts": 62,
+        "daily_usage_hours": 8,
+        "is_active": false,
+        "source_name": "Panasonic Philippines F-405SS specification",
+        "source_url": "https://www.panasonic.com/ph/consumer/air-solution/fan/stand/f-405ss.html",
+        "source_checked_on": "2026-10-31",
+        "assumptions": "62 W is the manufacturer's maximum, not a speed-averaged measurement. Eight hours/day is an editable demonstration assumption. Confirm the household's exact model and speed; a lower setting may use less. No standby allowance."
+      }
+    },
+    {
+      "model": "Samsung QA43LS03HEGXXP",
+      "rating_basis": "Manufacturer typical on-mode electrical power",
+      "evidence_method": "Official Philippines specification page; typical, maximum and standby entries distinguished",
+      "payload": {
+        "name": "Samsung QA43LS03HEGXXP TV (typical on-mode)",
+        "category": "Entertainment",
+        "wattage_watts": 69,
+        "daily_usage_hours": 4,
+        "is_active": false,
+        "source_name": "Samsung Philippines QA43LS03HEGXXP Power & Eco specifications",
+        "source_url": "https://www.samsung.com/ph/lifestyle-tvs/the-frame/ls03he-43-inch-4k-samsung-vision-ai-smart-tv-qa43ls03hegxxp/",
+        "source_checked_on": "2026-10-31",
+        "assumptions": "Uses the manufacturer's 69 W typical on-mode value, not its 130 W maximum. Four hours/day is an editable demonstration assumption. Brightness/content/modes affect use; Art Mode and the separately listed 0.5 W standby value are excluded. This is not a household measurement."
+      }
+    },
+    {
+      "model": "Philips ESS LEDBulb 9W E27 6500K 230V 3CT/4 AU; EAN 8718699627539",
+      "rating_basis": "Manufacturer rated electrical input, not equivalent incandescent brightness",
+      "evidence_method": "Official Philips Australia exact-SKU specification indexed in web search; direct page fetch timed out",
+      "payload": {
+        "name": "Philips 8718699627539 E27 LED bulb (rated input)",
+        "category": "Lighting",
+        "wattage_watts": 9,
+        "daily_usage_hours": 6,
+        "is_active": false,
+        "source_name": "Philips lighting 8718699627539 exact-SKU specification (AU market)",
+        "source_url": "https://www.lighting.philips.com.au/consumer/p/led-bulb-9w-a60-e27-6500k-nondim/8718699627539",
+        "source_checked_on": "2026-10-31",
+        "assumptions": "Uses 9 W electrical input, not the 58 W brightness-equivalent figure. Six hours/day is an editable demonstration assumption. The cited SKU is an AU-market 220-240 V, 50-60 Hz product; verify the local household's exact packaging/model before publishing this preset. No claim of Philippine retail availability."
+      }
+    },
+    {
+      "model": "Philips HD1172/07",
+      "rating_basis": "Manufacturer rated heater power; cycling is not modeled",
+      "evidence_method": "Official Philippines product page; discontinued status recorded",
+      "payload": {
+        "name": "Philips HD1172/07 dry iron (heater-on scenario)",
+        "category": "Laundry",
+        "wattage_watts": 1000,
+        "daily_usage_hours": 0.25,
+        "is_active": false,
+        "source_name": "Philips Philippines HD1172/07 Classic dry iron specification",
+        "source_url": "https://www.philips.com.ph/c-p/HD1172_07/classic-dry-iron",
+        "source_checked_on": "2026-10-31",
+        "assumptions": "1000 W is heater-on rated power. The 0.25 hours/day scenario means 15 equivalent full-power heating minutes, not necessarily 15 wall-clock ironing minutes. Thermostat cycling changes actual use. The official product page marks this model discontinued; this is a legacy-model reference, not a purchase recommendation."
+      }
+    }
+  ],
+  "electricity_rate_evidence": [
+    {
+      "provider": "Visayan Electric",
+      "customer_class": "Residential",
+      "billing_month": "2026-10",
+      "reported_php_per_kwh": "15.30",
+      "source_name": "Visayan Electric Implements ERC Safeguards to Cushion October Rate Adjustment",
+      "source_url": "https://www.visayanelectric.com/post/visayan-electric-implements-erc-safeguards-to-cushion-october-rate-adjustment",
+      "source_checked_on": "2026-10-31",
+      "effective_from": null,
+      "status": "evidence_only_not_importable",
+      "limitations": "The official indexed advisory reports this October residential figure. The exact service-period start/end, component breakdown and household-specific applicability have not been established. Do not infer October 1 from the billing-month name, create an open-ended current-rate record, or silently replace a household's saved rate. Confirm against the official schedule and a redacted bill."
+    }
+  ],
+  "remaining_decisions": [
+    "Group approval of plan names, sample prices, appliance limits and future feature allocation",
+    "Adviser confirmation: dated administrator-reviewed utility rates or automatic fetching required",
+    "Exact rate effective dates, components and customer-class applicability",
+    "Actual household model labels, usage/quantity observations and measurement dates",
+    "Exact screen containing the adviser's long-text concern"
+  ]
+}
