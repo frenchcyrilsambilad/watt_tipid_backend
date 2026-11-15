@@ -133,11 +133,7 @@ client = TestClient(app)
 
 @pytest.mark.parametrize("field", ["first_name", "last_name"])
 def test_admin_cannot_save_whitespace_only_names(field):
-    payload = {"email": "new@example.com", "password": PASSWORD,
-               "first_name": "Test", "last_name": "User", field: "   "}
-    assert client.post("/admin/users", json=payload).status_code == 422
     assert client.put("/admin/users/household-uuid", json={field: "   "}).status_code == 422
-    mock_user_repo.create_user.assert_not_called()
     mock_user_repo.update_fields.assert_not_called()
 
 
@@ -150,7 +146,6 @@ def test_household_user_cannot_call_admin_endpoints():
 
     assert client.get("/admin/users").status_code == 403
     assert client.get("/admin/users/summary").status_code == 403
-    assert client.post("/admin/users", json={}).status_code == 403
     assert client.delete(f"/admin/users/{ADMIN_ID}").status_code == 403
     mock_user_repo.list_users.assert_not_called()
     mock_user_repo.delete_user.assert_not_called()
@@ -299,63 +294,21 @@ def test_summary_counts():
 # --- Create -----------------------------------------------------------------
 
 
-def test_create_user_hashes_password():
-    """Admins can create accounts; the stored password is hashed"""
-    mock_user_repo.get_by_email.return_value = None
-
+@pytest.mark.parametrize("role", ["user", "admin"])
+def test_admin_cannot_create_accounts(role):
+    """Both account roles originate from an account that signed up."""
     response = client.post(
         "/admin/users",
         json={
-            "email": "  NEW@watttipid.ph ",
+            "email": "new@watttipid.ph",
             "password": PASSWORD,
-            "first_name": " Jose ",
+            "first_name": "Jose",
             "last_name": "Cruz",
-            "barangay_city": "Mandaue City",
+            "role": role,
         },
     )
 
-    assert response.status_code == 201
-    data = response.json()
-    assert data["email"] == "new@watttipid.ph"
-    assert data["first_name"] == "Jose"
-    assert data["role"] == "user"
-    created = mock_user_repo.create_user.call_args.args[0]
-    assert created.password != PASSWORD
-    assert created.password.startswith("$2")
-
-
-def test_create_user_rejects_duplicate_email():
-    """Creating an account with a registered email fails"""
-    mock_user_repo.get_by_email.return_value = make_user_db()
-
-    response = client.post(
-        "/admin/users",
-        json={
-            "email": "maria@watttipid.ph",
-            "password": PASSWORD,
-            "first_name": "Maria",
-            "last_name": "Santos",
-        },
-    )
-
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Email already registered"
-    mock_user_repo.create_user.assert_not_called()
-
-
-def test_create_user_rejects_weak_password():
-    """Passwords follow the household registration rules"""
-    response = client.post(
-        "/admin/users",
-        json={
-            "email": "weak@watttipid.ph",
-            "password": "password",
-            "first_name": "Weak",
-            "last_name": "Password",
-        },
-    )
-
-    assert response.status_code == 422
+    assert response.status_code == 405
     mock_user_repo.create_user.assert_not_called()
 
 
