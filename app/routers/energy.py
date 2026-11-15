@@ -6,19 +6,21 @@ from typing import List, Annotated
 from fastapi import APIRouter, Depends, status
 from app.dependencies.auth import get_current_user
 from app.dependencies.services import get_appliance_service
+from app.dependencies.subscription import require_replacement
 from app.schemas.auth import User
 from app.schemas.energy import ApplianceCreate, ApplianceUpdate, ApplianceResponse
 from app.services.appliance_service import ApplianceService
 from app.dependencies.repositories import get_appliance_repository, get_user_repository
 from app.repositories.appliance import ApplianceRepository
 from app.repositories.user import UserRepository
-from app.schemas.replacement import ReplacementInput, ReplacementComparison
+from app.schemas.replacement import ReplacementInput, ReplacementComparison, ReplacementRecommendation
 from app.services.replacement_service import ReplacementService
 
 router = APIRouter(prefix="/energy", tags=["Energy/Appliances"])
 
 
-@router.post("/appliances/{appliance_id}/replacement-comparison", response_model=ReplacementComparison)
+@router.post("/appliances/{appliance_id}/replacement-comparison", response_model=ReplacementComparison,
+             dependencies=[Depends(require_replacement)])
 def compare_replacement(
     appliance_id: str,
     data: ReplacementInput,
@@ -28,6 +30,17 @@ def compare_replacement(
 ):
     """An owner-only calculation. Does not modify appliances or contact a provider."""
     return ReplacementService(appliances, users).compare(current_user.id, appliance_id, data)
+
+
+@router.get("/appliances/{appliance_id}/replacement-recommendations",
+            response_model=list[ReplacementRecommendation], dependencies=[Depends(require_replacement)])
+def recommend_replacements(
+    appliance_id: str,
+    current_user: Annotated[User, Depends(get_current_user)],
+    appliances: Annotated[ApplianceRepository, Depends(get_appliance_repository)],
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+) -> list[ReplacementRecommendation]:
+    return ReplacementService(appliances, users).recommendations(current_user.id, appliance_id)
 
 
 @router.get(

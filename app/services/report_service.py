@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
+from app.core import config
 
 from app.constants.appliance import APPLIANCE_CATEGORIES
 from app.database.models import AnalysisSessionStatus
@@ -25,7 +26,7 @@ from app.schemas.report import (
 from app.utils.energy_calc import calculate_appliance_kwh
 from app.utils.ph_time import next_month, ph_month_start, to_ph_month
 from app.schemas.subscription import free_plan
-from app.services.subscription_service import active_current, utc
+from app.services.subscription_service import active_current, effective_plan, utc
 
 MAX_MONTHS = 24
 
@@ -60,12 +61,12 @@ REPORTS: Dict[ReportType, ReportTypeInfo] = {
     ),
     "subscriptions": ReportTypeInfo(
         type="subscriptions", title="Demo subscribers by plan",
-        description="Current plan counts for existing household accounts in the selected location, including suspended accounts; admins are excluded. Expired or cancelled subscriptions count as Free. Price snapshots may create multiple rows for a plan. Monthly run rate is a projection, not income received. Demo only; access restrictions are not enabled.",
+        description="Current demo plan counts for household accounts in the selected location, including suspended accounts. Expired and cancelled subscriptions count as Free. Monthly run rate is a projection.",
         uses_period=False,
     ),
     "subscription_income": ReportTypeInfo(
-        type="subscription_income", title="Simulated subscription income (not real payments)",
-        description="Simulated activation charges recorded each Philippine month for existing households matching the current location filter. Free activations have no payment. Cancellation does not simulate a refund. This is not real revenue; no payment provider is connected. Deleted households are excluded.",
+        type="subscription_income", title="Simulated subscription sales",
+        description="Demo plan activations by Philippine month for existing households matching the selected location. Plan changes create a simulated activation at the new plan price. Real payments are ₱0.",
         uses_period=True,
     ),
 }
@@ -326,8 +327,12 @@ class ReportService:
         accounts = {a["user_id"]: a for a in self.repo.list_subscription_accounts(user_ids)}
         counts: dict[tuple[str, str, int], int] = defaultdict(int)
         for user_id in user_ids:
-            current = active_current(accounts.get(user_id, {}), now)
-            plan = current["plan"] if current else free_plan().model_dump()
+            account = accounts.get(user_id, {})
+            current = active_current(account, now)
+            if config.DEMO_PLAN_LIMITS_ENABLED:
+                plan = effective_plan(account, now).model_dump()
+            else:
+                plan = current["plan"] if current else free_plan().model_dump()
             counts[(plan["code"], plan["name"], plan["monthly_price_centavos"])] += 1
         rows: Rows = [{"plan_code": code, "plan": name, "households": count,
                        "monthly_price_php": cents / 100, "monthly_run_rate_php": count * cents / 100}
@@ -345,6 +350,7 @@ class ReportService:
         start, end = ph_month_start(months[0]), ph_month_start(next_month(months[-1]))
         cents: dict[str, int] = defaultdict(int)
         counts: dict[str, int] = defaultdict(int)
+        plan_sales: dict[tuple[str, str], int] = defaultdict(int)
         for account in self.repo.list_subscription_accounts(user_ids, include_events=True):
             for event in account.get("events", []):
                 if (event.get("demo_only") is True and event["kind"] == "activation"
@@ -352,14 +358,27 @@ class ReportService:
                     month = to_ph_month(event["created_at"])
                     cents[month] += event["amount_centavos"]
                     counts[month] += 1
+                    plan_sales[(month, event["plan"]["code"])] += event["amount_centavos"]
         rows: Rows = [{"month": month, "simulated_payments": counts[month],
                        "simulated_income_php": cents[month] / 100, "real_income_php": 0} for month in months]
         totals: dict[str, ReportValue] = {"month": "Total", "simulated_payments": sum(counts.values()),
                                         "simulated_income_php": sum(cents.values()) / 100, "real_income_php": 0}
+        for code in ("standard", "premium"):
+            key = f"{code}_sales_php"
+            for month, row in zip(months, rows):
+                row[key] = plan_sales[(month, code)] / 100
+            totals[key] = sum(plan_sales[(month, code)] for month in months) / 100
+        for month, row in zip(months, rows):
+            row["other_sales_php"] = (cents[month] - plan_sales[(month, "standard")] - plan_sales[(month, "premium")]) / 100
+        totals["other_sales_php"] = sum(amount for (_month, code), amount in plan_sales.items()
+                                        if code not in {"standard", "premium"}) / 100
         columns = [ReportColumn(key="month", label="Philippine month", kind="month"),
-            ReportColumn(key="simulated_payments", label="Simulated payments", kind="integer"),
-            ReportColumn(key="simulated_income_php", label="Simulated income (PHP; not real)", kind="currency"),
-            ReportColumn(key="real_income_php", label="Real income (PHP)", kind="currency")]
+            ReportColumn(key="simulated_payments", label="Demo activations", kind="integer"),
+            ReportColumn(key="simulated_income_php", label="Total simulated sales (PHP)", kind="currency"),
+            ReportColumn(key="real_income_php", label="Real income (PHP)", kind="currency"),
+            ReportColumn(key="standard_sales_php", label="Standard sales (PHP)", kind="currency"),
+            ReportColumn(key="premium_sales_php", label="Premium sales (PHP)", kind="currency"),
+            ReportColumn(key="other_sales_php", label="Earlier demo plans (PHP)", kind="currency")]
         return columns, rows, totals
 
     @staticmethod
