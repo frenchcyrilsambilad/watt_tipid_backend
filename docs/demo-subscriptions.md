@@ -1,6 +1,6 @@
 # Demo subscriptions — frontend handoff for Lance
 
-This implements French's backend tracking/calculation work. **There is no payment gateway, real charging, automatic renewal, or feature-access restriction.** Final group-approved plan names/prices/inclusions and rate-automation requirements are still pending. No Standard/Premium price is seeded into any shared database. The numbers in tests are synthetic examples, not approved commercial plans.
+This implements French's backend tracking/calculation work. **There is no payment gateway, real charging, automatic renewal, or feature-access restriction.** French confirmed monthly demo prices on 31 October 2026: Free PHP 0, Standard PHP 99 and Premium PHP 199. Benefits, appliance limits and rate-automation requirements remain pending. Admins configure Standard/Premium through Demo Plans; the built-in Free plan retains existing access. The review catalogue contains unpublished draft payloads, not live plan records. Test prices are synthetic examples, not approved commercial plans.
 
 ## What is ready
 
