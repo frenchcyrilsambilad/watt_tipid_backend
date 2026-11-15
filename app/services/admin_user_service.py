@@ -3,13 +3,11 @@ Admin user management business logic
 """
 
 import logging
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
 
 from fastapi import HTTPException, status
 
-from app.core.security import hash_password
 from app.database.models import AuditCategory, UserInDB, UserRole
 from app.repositories.audit_log import AuditLogRepository
 from app.repositories.support_ticket import SupportTicketRepository
@@ -26,7 +24,6 @@ from app.repositories.saving_tip_session import SavingTipSessionRepository
 from app.repositories.user import UserRepository
 from app.repositories.subscription import SubscriptionRepository
 from app.schemas.admin_user import (
-    AdminUserCreate,
     AdminUserListResponse,
     AdminUserResponse,
     AdminUserSummary,
@@ -62,7 +59,7 @@ def to_admin_user_response(user: UserInDB) -> AdminUserResponse:
 
 
 class AdminUserService:
-    """Coordinates admin-only account listing, creation, edits, suspension and deletion"""
+    """Coordinates admin-only account listing, edits, suspension and deletion."""
 
     def __init__(
         self,
@@ -162,33 +159,6 @@ class AdminUserService:
     def get_user(self, user_id: str) -> AdminUserResponse:
         """Fetch one account"""
         return self._to_response(self._get_or_404(user_id))
-
-    def create_user(self, admin: User, data: AdminUserCreate) -> AdminUserResponse:
-        """Create an account on behalf of a household or another admin"""
-        email = data.email.strip().lower()
-        if self.user_repo.get_by_email(email):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already registered",
-            )
-
-        user = UserInDB(
-            id=str(uuid.uuid4()),
-            email=email,
-            password=hash_password(data.password),
-            first_name=data.first_name,
-            last_name=data.last_name,
-            barangay_city=data.barangay_city,
-            role=data.role,
-            is_active=True,
-        )
-        self.user_repo.create_user(user)
-        logger.info("Admin %s created %s account %s", admin.id, user.role.value, user.id)
-        self.audit.record(
-            admin, AuditCategory.ACCOUNTS, "user.create",
-            f"Created {user.role.value} account {user.email}", user.id,
-        )
-        return self._to_response(user)
 
     async def update_user(
         self, admin: User, user_id: str, data: AdminUserUpdate

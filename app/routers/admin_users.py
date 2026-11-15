@@ -9,7 +9,6 @@ from app.database.models import UserRole
 from app.dependencies.auth import get_current_admin
 from app.dependencies.services import get_admin_user_service
 from app.schemas.admin_user import (
-    AdminUserCreate,
     AdminUserListResponse,
     AdminUserResponse,
     AdminUserStatusUpdate,
@@ -52,21 +51,6 @@ def list_users(
 ):
     """List user accounts with optional search, role and status filters"""
     return service.list_users(search, role, account_status, page, page_size)
-
-
-@router.post(
-    "",
-    response_model=AdminUserResponse,
-    status_code=status.HTTP_201_CREATED,
-    responses={400: {"description": "Email already registered"}},
-)
-def create_user(
-    data: AdminUserCreate,
-    admin: Annotated[User, Depends(get_current_admin)],
-    service: Annotated[AdminUserService, Depends(get_admin_user_service)],
-):
-    """Create a user or admin account"""
-    return service.create_user(admin, data)
 
 
 @router.get(
