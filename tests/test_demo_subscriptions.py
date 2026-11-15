@@ -23,17 +23,28 @@ app.database.redis.redis_client.incr.return_value = 1
 app.database.redis.redis_client.expire.return_value = True
 
 from app.main import app
+from app.core import config
 from app.database.models import UserInDB, UserRole
 from app.dependencies.auth import get_current_user
-from app.dependencies.repositories import get_subscription_repository, get_user_repository, get_report_repository
+from app.dependencies.repositories import get_appliance_repository, get_subscription_repository, get_user_repository, get_report_repository
+from app.dependencies.services import (
+    get_agent_service, get_bill_service, get_challenge_service, get_conversation_service,
+    get_saving_tip_service,
+)
+from app.dependencies.system import require_ai_enabled
+from app.repositories.appliance import ApplianceRepository
+from app.repositories.saving_tip import SavingTipRepository
 from app.repositories.subscription import SubscriptionRepository
 from app.repositories.user import UserRepository
 from app.repositories.report import ReportRepository
 from app.routers.subscriptions import get_subscription_service
 from app.schemas.auth import User
+from app.schemas.energy import ApplianceCreate, ApplianceUpdate
 from app.schemas.subscription import DemoAction, DemoActivation, PlanCreate, PlanUpdate
 from app.services.subscription_service import SubscriptionService, next_billing_date, MAX_DEMO_EVENTS
 from app.services.report_service import ReportService
+from app.services.appliance_service import ApplianceService
+from app.services.replacement_service import ReplacementService
 
 NOW = datetime(2026, 10, 31, 16, 0, tzinfo=timezone.utc)  # Nov 1 in the Philippines
 
@@ -70,6 +81,126 @@ def activation(version=0, **values):
 
 def cancel_action(version, **values):
     return DemoAction(**(dict(request_id=uuid4(), expected_version=version, acknowledge_demo=True) | values))
+
+
+def test_approved_tiers_switch_directly_and_sales_reconcile(setup, monkeypatch):
+    _, service, reports, actor, admin, clock = setup
+    publish(service, admin)
+    monkeypatch.setattr(config, "DEMO_PLAN_LIMITS_ENABLED", True)
+    assert [(p.code, p.monthly_price_centavos, p.appliance_limit) for p in service.plans()] == [
+        ("free", 0, 10), ("standard", 9900, 25), ("premium", 19900, 50),
+    ]
+    assert service.state(actor.id).access_enforced is True
+    standard = service.activate(actor, actor.id, activation(plan_code="standard", expected_plan_version=2))
+    assert standard.state.current_plan.included_features == [
+        "estimates", "bill_scanning", "savings_tips", "saved_chats", "savings_reports", "printable_guide",
+    ]
+    premium_request = activation(1, plan_code="premium", expected_plan_version=2)
+    premium = service.activate(actor, actor.id, premium_request)
+    assert premium.state.current_plan.appliance_limit == 50
+    assert service.activate(actor, actor.id, premium_request).replayed
+    sales = reports.build("subscription_income", "2026-11", "2026-11", None).totals
+    assert sales["standard_sales_php"] == 99
+    assert sales["standard_activations"] == 1
+    assert sales["premium_sales_php"] == 199
+    assert sales["premium_activations"] == 1
+    assert sales["simulated_income_php"] == 298
+    assert sales["real_income_php"] == 0
+    clock["now"] = premium.state.period_end
+    assert service.state(actor.id).current_plan.appliance_limit == 10
+
+
+def test_plan_limits_guard_direct_api_and_keep_household_records_readable(setup, monkeypatch):
+    db, service, _, actor, _, clock = setup
+    clock["now"] = datetime.now(timezone.utc)
+    monkeypatch.setattr(config, "DEMO_PLAN_LIMITS_ENABLED", True)
+    appliances = ApplianceRepository(db.appliances)
+    ApplianceService(appliances, SavingTipRepository(db.tips)).appliance_repo.collection.insert_one({
+        "id": "my-tv", "user_id": actor.id, "name": "Living room TV", "category": "Entertainment",
+        "wattage_watts": 100, "daily_usage_hours": 4, "quantity": 1, "is_active": True,
+        "created_at": clock["now"], "updated_at": clock["now"],
+    })
+    empty_bill_service = MagicMock()
+    empty_bill_service.list_bills.return_value = []
+    empty_tip_service = MagicMock()
+    empty_tip_service.get_user_tips.return_value = []
+    empty_conversations = MagicMock()
+    empty_conversations.list.return_value = []
+    empty_challenges = MagicMock()
+    empty_challenges.list.return_value = []
+
+    async def current():
+        return actor
+
+    overrides = {
+        get_current_user: current, get_subscription_repository: lambda: service.repo,
+        get_user_repository: lambda: service.users, get_appliance_repository: lambda: appliances,
+        get_subscription_service: lambda: service, get_bill_service: lambda: empty_bill_service,
+        get_saving_tip_service: lambda: empty_tip_service,
+        get_conversation_service: lambda: empty_conversations, get_challenge_service: lambda: empty_challenges,
+        get_agent_service: lambda: MagicMock(), require_ai_enabled: lambda: None,
+    }
+    for provider, factory in overrides.items():
+        monkeypatch.setitem(app.dependency_overrides, provider, factory)
+    with TestClient(app) as client:
+        assert client.get("/bills").status_code == 200
+        assert client.get("/saving-tips").status_code == 200
+        assert client.get("/bills/report-input").status_code == 403
+        assert client.get("/saving-tips/guide-input").status_code == 403
+        assert client.post("/agents/chat", json={"message": "Compare costs"}).status_code == 403
+        assert client.post("/agents/chat/stream", json={"message": "Compare costs"}).status_code == 403
+        assert client.post("/agents/conversations", json={}).status_code == 403
+        assert client.post("/challenges", json={}).status_code == 403
+        route = "/energy/appliances/my-tv/replacement-recommendations"
+        assert client.get(route).status_code == 403
+
+        service.activate(actor, actor.id, activation(plan_code="standard", expected_plan_version=2))
+        assert client.get("/bills/report-input").status_code == 200
+        assert client.get("/saving-tips/guide-input").status_code == 200
+        assert client.get(route).status_code == 403
+        service.activate(actor, actor.id, activation(1, plan_code="premium", expected_plan_version=2))
+        response = client.get(route)
+        assert response.status_code == 200
+        item = response.json()[0]
+        assert item["replacement_wattage_watts"] == 69
+        assert item["monthly_savings_php"] == 46.50 and item["yearly_savings_php"] == 558
+        assert item["source"]["source_url"].startswith("https://www.samsung.com/ph/")
+        assert client.get(route.replace("my-tv", "foreign-tv")).status_code == 404
+        assert not ReplacementService(appliances, service.users).recommendations(
+            actor.id, "my-tv",
+        )[0].purchase_cost_php
+        service.cancel(actor, actor.id, cancel_action(2))
+        assert client.get("/agents/conversations").status_code == 200
+        assert client.get("/challenges").status_code == 200
+        assert client.get("/bills").status_code == 200
+        assert client.get(route).status_code == 403
+
+
+def test_downgraded_appliance_cap_keeps_edits_and_removals_available(setup, monkeypatch):
+    db, subscription, _, actor, _, clock = setup
+    clock["now"] = datetime.now(timezone.utc)
+    appliances = ApplianceRepository(db.appliances)
+    service = ApplianceService(appliances, SavingTipRepository(db.tips), subscription.repo)
+    # Mongomock has no driver sessions. Use its real collections and drive the
+    # service's transaction callback without a replica set in this fixture.
+    monkeypatch.setattr(subscription.repo, "serialize_appliance_creation",
+                        lambda user, create: create(None, subscription.repo.get_account_state(user)))
+    monkeypatch.setattr(config, "DEMO_PLAN_LIMITS_ENABLED", True)
+    input_data = ApplianceCreate(name="Fan", category="Cooling", wattage_watts=70, daily_usage_hours=6, quantity=3)
+    subscription.activate(actor, actor.id, activation(plan_code="standard", expected_plan_version=2))
+    originals = [service.create_appliance(actor.id, input_data) for _ in range(11)]
+    assert appliances.count_active(actor.id) == 11
+    subscription.cancel(actor, actor.id, cancel_action(1))
+    with pytest.raises(HTTPException, match="Free allows 10") as blocked:
+        service.create_appliance(actor.id, input_data)
+    assert blocked.value.status_code == 403
+    assert service.update_appliance(actor.id, originals[0].id, ApplianceUpdate(name="Updated fan")).name == "Updated fan"
+    service.delete_appliance(actor.id, originals[1].id)
+    with pytest.raises(HTTPException, match="Free allows 10"):
+        service.create_appliance(actor.id, input_data)
+    service.delete_appliance(actor.id, originals[2].id)
+    assert service.create_appliance(actor.id, input_data).quantity == 3
+    assert appliances.count_active(actor.id) == 10
 
 
 def test_empty_household_retains_existing_free_access_and_zero_income(setup):
@@ -203,6 +334,9 @@ def test_reports_reconcile_by_location_and_philippine_month_without_real_income(
     assert [r["simulated_income_php"] for r in report.rows] == [99.01, 99.01]
     assert report.totals["simulated_income_php"] == 198.02
     assert report.totals["simulated_payments"] == 2
+    assert report.totals["other_sales_php"] == 198.02
+    assert report.totals["other_activations"] == 2
+    assert sum(row["other_activations"] for row in report.rows) == 2
     assert report.totals["real_income_php"] == 0
     cebu = reports.build("subscription_income", "2026-10", "2026-11", "Cebu")
     assert cebu.totals["simulated_income_php"] == 99.01

@@ -34,3 +34,7 @@ class ReplacementComparison(BaseModel):
     source: ReferenceSource
     assumptions: list[str]
     is_estimate: bool = True
+
+
+class ReplacementRecommendation(ReplacementComparison):
+    replacement_wattage_watts: float

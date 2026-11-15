@@ -29,6 +29,7 @@ REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 
 DEFAULT_RATE = float(os.getenv("DEFAULT_RATE", "12.50"))
+DEMO_PLAN_LIMITS_ENABLED = os.getenv("DEMO_PLAN_LIMITS_ENABLED", "").lower() in {"1", "true"}
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "")

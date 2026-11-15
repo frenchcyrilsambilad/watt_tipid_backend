@@ -44,7 +44,7 @@ class DemoPlan(PlanFields):
     code: str
     version: int
     demo_only: Literal[True] = True
-    access_enforced: Literal[False] = False
+    access_enforced: bool = False
 
 
 class PlanSnapshot(BaseModel):
@@ -61,6 +61,33 @@ def free_plan() -> DemoPlan:
     return DemoPlan(code="free", name="Free", version=1, monthly_price_centavos=0,
                     description="Existing household access. Final plan restrictions are not enabled.",
                     included_features=ALL_FEATURES, is_published=True)
+
+
+_TRACKING: list[FeatureKey] = ["estimates", "bill_scanning", "savings_tips"]
+_ANALYSIS: list[FeatureKey] = [*_TRACKING, "saved_chats", "savings_reports", "printable_guide"]
+_APPROVED_PLANS = (
+    DemoPlan(code="free", name="Free", version=2, monthly_price_centavos=0,
+             appliance_limit=10, included_features=_TRACKING, is_published=True, access_enforced=True,
+             description="Track appliances, save electricity bills and get personalized tips."),
+    DemoPlan(code="standard", name="Standard", version=2, monthly_price_centavos=9900,
+             appliance_limit=25, included_features=_ANALYSIS, is_published=True, access_enforced=True,
+             description="Understand your bills with the AI Advisor and printable savings reports."),
+    DemoPlan(code="premium", name="Premium", version=2, monthly_price_centavos=19900,
+             appliance_limit=50, included_features=ALL_FEATURES, is_published=True, access_enforced=True,
+             description="Compare lower-energy replacements and start a 30-day challenge."),
+)
+
+
+def approved_plans() -> list[DemoPlan]:
+    return [plan.model_copy(deep=True) for plan in _APPROVED_PLANS]
+
+
+def approved_plan(code: str) -> DemoPlan | None:
+    return next((plan.model_copy(deep=True) for plan in _APPROVED_PLANS if plan.code == code), None)
+
+
+def approved_free_plan() -> DemoPlan:
+    return _APPROVED_PLANS[0].model_copy(deep=True)
 
 
 class DemoAction(BaseModel):
@@ -96,7 +123,7 @@ class SubscriptionState(BaseModel):
     period_end: datetime | None = None
     demo_only: Literal[True] = True
     real_payments_enabled: Literal[False] = False
-    access_enforced: Literal[False] = False
+    access_enforced: bool = False
     message: str = "Demonstration only. No money is charged and current feature access is unchanged."
 
 

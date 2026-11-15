@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from app.dependencies.auth import get_current_user
 from app.dependencies.services import get_challenge_service
+from app.dependencies.subscription import require_new_challenge
 from app.schemas.auth import User
 from app.schemas.challenge import ChallengeStart, ChallengeComplete, ChallengeResponse
 from app.services.challenge_service import ChallengeService
@@ -14,7 +15,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 Service = Annotated[ChallengeService, Depends(get_challenge_service)]
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_new_challenge)])
 def start(data: ChallengeStart, user: CurrentUser, service: Service) -> ChallengeResponse:
     return service.start(user.id, data)
 

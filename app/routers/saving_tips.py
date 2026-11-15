@@ -7,6 +7,7 @@ from typing import List, Annotated
 from fastapi import APIRouter, Depends, status, BackgroundTasks
 from app.dependencies.auth import get_current_user
 from app.dependencies.system import require_ai_enabled
+from app.dependencies.subscription import require_printable_guide
 from app.dependencies.services import get_saving_tip_service, get_saving_tip_generation_service
 from app.schemas.auth import User
 from app.schemas.saving_tip import (
@@ -68,6 +69,14 @@ async def get_saving_tips(
     """
     Retrieve all visible saving tips from the active completed session for the authenticated
     """
+    return saving_tip_service.get_user_tips(current_user.id)
+
+
+@router.get("/guide-input", response_model=list[SavingTipResponse], dependencies=[Depends(require_printable_guide)])
+def guide_input(
+    current_user: Annotated[User, Depends(get_current_user)],
+    saving_tip_service: Annotated[SavingTipService, Depends(get_saving_tip_service)],
+):
     return saving_tip_service.get_user_tips(current_user.id)
 
 

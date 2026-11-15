@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response
 from app.dependencies.auth import get_current_user
 from app.dependencies.services import get_conversation_service
+from app.dependencies.subscription import require_ai_advisor
 from app.schemas.auth import User
 from app.schemas.conversation import ConversationCreate, ConversationDetail, ConversationSummary
 from app.services.conversation_service import ConversationService
@@ -14,7 +15,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 Service = Annotated[ConversationService, Depends(get_conversation_service)]
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_ai_advisor)])
 def create(data: ConversationCreate, user: CurrentUser, service: Service) -> ConversationSummary:
     return service.create(user.id, data)
 

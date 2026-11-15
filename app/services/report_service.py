@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
+from app.core import config
 
 from app.constants.appliance import APPLIANCE_CATEGORIES
 from app.database.models import AnalysisSessionStatus
@@ -25,7 +26,7 @@ from app.schemas.report import (
 from app.utils.energy_calc import calculate_appliance_kwh
 from app.utils.ph_time import next_month, ph_month_start, to_ph_month
 from app.schemas.subscription import free_plan
-from app.services.subscription_service import active_current, utc
+from app.services.subscription_service import active_current, effective_plan, utc
 
 MAX_MONTHS = 24
 
@@ -60,12 +61,12 @@ REPORTS: Dict[ReportType, ReportTypeInfo] = {
     ),
     "subscriptions": ReportTypeInfo(
         type="subscriptions", title="Demo subscribers by plan",
-        description="Current plan counts for existing household accounts in the selected location, including suspended accounts; admins are excluded. Expired or cancelled subscriptions count as Free. Price snapshots may create multiple rows for a plan. Monthly run rate is a projection, not income received. Demo only; access restrictions are not enabled.",
+        description="Current demo plan counts for household accounts in the selected location, including suspended accounts. Expired and cancelled subscriptions count as Free. Monthly run rate is a projection.",
         uses_period=False,
     ),
     "subscription_income": ReportTypeInfo(
-        type="subscription_income", title="Simulated subscription income (not real payments)",
-        description="Simulated activation charges recorded each Philippine month for existing households matching the current location filter. Free activations have no payment. Cancellation does not simulate a refund. This is not real revenue; no payment provider is connected. Deleted households are excluded.",
+        type="subscription_income", title="Simulated subscription sales",
+        description="Simulated paid activations by Philippine month and plan for existing households in the selected location. A plan switch counts as a new activation at its recorded demo price.",
         uses_period=True,
     ),
 }
@@ -326,8 +327,12 @@ class ReportService:
         accounts = {a["user_id"]: a for a in self.repo.list_subscription_accounts(user_ids)}
         counts: dict[tuple[str, str, int], int] = defaultdict(int)
         for user_id in user_ids:
-            current = active_current(accounts.get(user_id, {}), now)
-            plan = current["plan"] if current else free_plan().model_dump()
+            account = accounts.get(user_id, {})
+            current = active_current(account, now)
+            if config.DEMO_PLAN_LIMITS_ENABLED:
+                plan = effective_plan(account, now).model_dump()
+            else:
+                plan = current["plan"] if current else free_plan().model_dump()
             counts[(plan["code"], plan["name"], plan["monthly_price_centavos"])] += 1
         rows: Rows = [{"plan_code": code, "plan": name, "households": count,
                        "monthly_price_php": cents / 100, "monthly_run_rate_php": count * cents / 100}
@@ -345,6 +350,8 @@ class ReportService:
         start, end = ph_month_start(months[0]), ph_month_start(next_month(months[-1]))
         cents: dict[str, int] = defaultdict(int)
         counts: dict[str, int] = defaultdict(int)
+        plan_sales: dict[tuple[str, str], int] = defaultdict(int)
+        plan_counts: dict[tuple[str, str], int] = defaultdict(int)
         for account in self.repo.list_subscription_accounts(user_ids, include_events=True):
             for event in account.get("events", []):
                 if (event.get("demo_only") is True and event["kind"] == "activation"
@@ -352,14 +359,33 @@ class ReportService:
                     month = to_ph_month(event["created_at"])
                     cents[month] += event["amount_centavos"]
                     counts[month] += 1
+                    code = event["plan"]["code"]
+                    bucket = code if code in {"standard", "premium"} else "other"
+                    plan_sales[(month, bucket)] += event["amount_centavos"]
+                    plan_counts[(month, bucket)] += 1
         rows: Rows = [{"month": month, "simulated_payments": counts[month],
                        "simulated_income_php": cents[month] / 100, "real_income_php": 0} for month in months]
         totals: dict[str, ReportValue] = {"month": "Total", "simulated_payments": sum(counts.values()),
                                         "simulated_income_php": sum(cents.values()) / 100, "real_income_php": 0}
+        breakdown_columns: list[ReportColumn] = []
+        for code, name in (("standard", "Standard"), ("premium", "Premium"), ("other", "Earlier demo plans")):
+            sales_key = f"{code}_sales_php"
+            count_key = f"{code}_activations"
+            for month, row in zip(months, rows):
+                row[sales_key] = plan_sales[(month, code)] / 100
+                row[count_key] = plan_counts[(month, code)]
+            totals[sales_key] = sum(plan_sales[(month, code)] for month in months) / 100
+            totals[count_key] = sum(plan_counts[(month, code)] for month in months)
+            if code != "other" or totals[count_key]:
+                breakdown_columns.extend([
+                    ReportColumn(key=count_key, label=f"{name} activations", kind="integer"),
+                    ReportColumn(key=sales_key, label=f"{name} sales (PHP)", kind="currency"),
+                ])
         columns = [ReportColumn(key="month", label="Philippine month", kind="month"),
-            ReportColumn(key="simulated_payments", label="Simulated payments", kind="integer"),
-            ReportColumn(key="simulated_income_php", label="Simulated income (PHP; not real)", kind="currency"),
-            ReportColumn(key="real_income_php", label="Real income (PHP)", kind="currency")]
+            ReportColumn(key="simulated_payments", label="Total activations", kind="integer"),
+            ReportColumn(key="simulated_income_php", label="Total simulated sales (PHP)", kind="currency"),
+            *breakdown_columns,
+            ReportColumn(key="real_income_php", label="Real payments received (PHP)", kind="currency")]
         return columns, rows, totals
 
     @staticmethod

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, UploadFile, status
 from app.dependencies.auth import get_current_user
 from app.dependencies.services import get_bill_service
 from app.dependencies.system import require_ai_enabled
+from app.dependencies.subscription import require_savings_report
 from app.schemas.auth import User
 from app.schemas.bill import BillCreate, BillExtraction, BillResponse
 from app.services.bill_service import MAX_UPLOAD_BYTES, BillService
@@ -50,6 +51,14 @@ def list_bills(
     service: Annotated[BillService, Depends(get_bill_service)],
 ):
     """Your saved bills, newest first, each compared with the previous one"""
+    return service.list_bills(current_user)
+
+
+@router.get("/report-input", response_model=list[BillResponse], dependencies=[Depends(require_savings_report)])
+def report_input(
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[BillService, Depends(get_bill_service)],
+):
     return service.list_bills(current_user)
 
 

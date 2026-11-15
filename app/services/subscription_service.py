@@ -5,13 +5,15 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Literal
 from uuid import uuid4
 from fastapi import HTTPException
+from app.core import config
 from app.database.models import UserRole
 from app.repositories.subscription import SubscriptionRepository
 from app.repositories.user import UserRepository
 from app.schemas.auth import User
 from app.schemas.subscription import (
     DemoAction, DemoActivation, DemoEvent, DemoHistory, DemoPlan, DemoReceipt,
-    PlanCreate, PlanSnapshot, PlanUpdate, SubscriptionState, free_plan,
+    PlanCreate, PlanSnapshot, PlanUpdate, SubscriptionState, approved_free_plan,
+    approved_plan, approved_plans, free_plan,
 )
 from app.utils.ph_time import PH_TIMEZONE
 
@@ -38,6 +40,16 @@ def active_current(account: dict[str, Any], now: datetime) -> dict[str, Any] | N
     return None
 
 
+def effective_plan(account: dict[str, Any], now: datetime) -> DemoPlan:
+    """The agreed tier controls access while historical receipts retain their snapshots."""
+    current = active_current(account, now)
+    if current:
+        plan = approved_plan(current["plan"]["code"])
+        if plan:
+            return plan
+    return approved_free_plan()
+
+
 class SubscriptionService:
     def __init__(self, repo: SubscriptionRepository, users: UserRepository,
                  clock: Callable[[], datetime] | None = None):
@@ -57,11 +69,15 @@ class SubscriptionService:
             raise HTTPException(403, "This household account has been suspended")
 
     def plans(self, admin: bool = False) -> list[DemoPlan]:
+        if config.DEMO_PLAN_LIMITS_ENABLED:
+            return approved_plans()
         return [free_plan(), *[DemoPlan(**p) for p in self.repo.list_plans(not admin)]]
 
     def create_plan(self, actor: User, data: PlanCreate) -> DemoPlan:
         if actor.role != UserRole.ADMIN:
             raise HTTPException(403, "Admin access required")
+        if config.DEMO_PLAN_LIMITS_ENABLED:
+            raise HTTPException(422, "The three approved capstone plans have fixed prices and features")
         if data.code == "free":
             raise HTTPException(422, "The existing Free plan is reserved until final access rules are approved")
         now = utc(self.clock())
@@ -74,6 +90,8 @@ class SubscriptionService:
     def update_plan(self, actor: User, code: str, data: PlanUpdate) -> DemoPlan:
         if actor.role != UserRole.ADMIN:
             raise HTTPException(403, "Admin access required")
+        if config.DEMO_PLAN_LIMITS_ENABLED:
+            raise HTTPException(422, "The three approved capstone plans have fixed prices and features")
         if code == "free":
             raise HTTPException(422, "Current Free access cannot be changed through the demo catalogue")
         if not self.repo.get_plan(code):
@@ -87,10 +105,29 @@ class SubscriptionService:
 
     def state(self, user_id: str) -> SubscriptionState:
         self.household(user_id)
-        return self._state(self.repo.get_account(user_id))
+        return self._state(self.repo.get_account_state(user_id))
 
     def _state(self, account: dict[str, Any]) -> SubscriptionState:
-        current = active_current(account, self.clock())
+        now = self.clock()
+        current = active_current(account, now)
+        if config.DEMO_PLAN_LIMITS_ENABLED:
+            plan = effective_plan(account, now)
+            previous = account.get("current")
+            approved_status: Literal["active", "free", "cancelled", "expired"]
+            if current and plan.code != "free":
+                approved_status = "active"
+            elif previous and previous.get("status") == "cancelled":
+                approved_status = "cancelled"
+            else:
+                approved_status = "expired" if previous and not current else "free"
+            return SubscriptionState(
+                version=account["version"], status=approved_status,
+                current_plan=PlanSnapshot(**plan.model_dump()), access_enforced=True,
+                subscription_id=current["subscription_id"] if current and approved_status == "active" else None,
+                period_start=utc(current["period_start"]) if current and approved_status == "active" else None,
+                period_end=utc(current["period_end"]) if current and approved_status == "active" else None,
+                message="Demo plans control your feature access. No money is charged.",
+            )
         if current:
             return SubscriptionState(version=account["version"], status="active",
                 current_plan=PlanSnapshot(**current["plan"]), subscription_id=current["subscription_id"],
@@ -145,9 +182,16 @@ class SubscriptionService:
         account, replay = self._prepare(user_id, data, "activation", data.plan_code)
         if replay:
             return replay
-        if active_current(account, self.clock()):
-            raise self.conflict("A demo subscription is active. Cancel it before changing plans; no prorated refund is simulated")
-        plan = self.repo.get_plan(data.plan_code)
+        current_plan = active_current(account, self.clock())
+        if config.DEMO_PLAN_LIMITS_ENABLED:
+            approved = approved_plan(data.plan_code)
+            plan = approved.model_dump() if approved and approved.code != "free" else None
+            if current_plan and current_plan["plan"]["code"] == data.plan_code:
+                raise self.conflict("This demo plan is already active")
+        else:
+            if current_plan:
+                raise self.conflict("A demo subscription is active. Cancel it before changing plans; no prorated refund is simulated")
+            plan = self.repo.get_plan(data.plan_code)
         if not plan or not plan.get("is_published"):
             raise HTTPException(404, "Published demo plan not found")
         if plan["version"] != data.expected_plan_version:

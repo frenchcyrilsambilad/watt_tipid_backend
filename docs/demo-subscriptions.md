@@ -1,6 +1,26 @@
-# Demo subscriptions — frontend handoff for Lance
+# Demo subscriptions
 
-This implements French's backend tracking/calculation work. **There is no payment gateway, real charging, automatic renewal, or feature-access restriction.** Final group-approved plan names/prices/inclusions and rate-automation requirements are still pending. No Standard/Premium price is seeded into any shared database. The numbers in tests are synthetic examples, not approved commercial plans.
+## Approved capstone plans
+
+`DEMO_PLAN_LIMITS_ENABLED=true` activates the fixed Free, Standard and Premium catalogue.
+
+| Plan | Demo monthly price | Appliance entries | Features |
+| --- | ---: | ---: | --- |
+| Free | ₱0 | 10 | Dashboard estimates, bill scanning and history, and Savings Tips |
+| Standard | ₱99 | 25 | Free plus AI Advisor, saved chats, the Savings Report and the printable Savings Guide |
+| Premium | ₱199 | 50 | Standard plus replacement comparisons and recommendations, and new 30-Day Savings Challenges |
+
+Each active appliance entry counts once, regardless of quantity. A household above its new limit can view, edit and remove entries. Adding becomes available once it is below the limit. Appliance additions use MongoDB transactions, which require a replica set or Atlas deployment with transaction support.
+
+Paid-tier switches take effect immediately and create one simulated activation at the new tier price. Receipt history retains the original plan and amount. A plan expires after one calendar month unless the household activates again. Existing chats and challenge records remain readable. A challenge that is already under way can be completed or cancelled. Older plans outside the approved three codes remain in receipt history. Their households receive Free access until they select an approved plan.
+
+The protected report and guide input routes require Standard or Premium. My Bills and Savings Tips remain available across all plans. Premium model suggestions use manufacturer specifications and the saved household rate and operating hours. The initial catalogue covers eligible televisions and light bulbs.
+
+Deploy both updated applications before enabling the setting. The default `false` retains the previous demo behavior described below.
+
+## Original catalogue mode
+
+In original catalogue mode, admins configure demo plans and the app grants full feature access.
 
 ## What is ready
 

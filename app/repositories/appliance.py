@@ -5,6 +5,7 @@ Appliance repository for accessing the appliances collection.
 from datetime import datetime, timezone
 from typing import Optional, List
 from pymongo.collection import Collection
+from pymongo.client_session import ClientSession
 from app.database.models import ApplianceInDB
 from app.schemas.energy import ApplianceUpdate
 
@@ -51,9 +52,12 @@ class ApplianceRepository:
         )
         return self._to_model(doc)
 
-    def create_appliance(self, appliance: ApplianceInDB) -> None:
+    def count_active(self, user_id: str, session: ClientSession | None = None) -> int:
+        return self.collection.count_documents({"user_id": user_id, "is_active": True}, session=session)
+
+    def create_appliance(self, appliance: ApplianceInDB, session: ClientSession | None = None) -> None:
         """Insert a new appliance record"""
-        self.collection.insert_one(appliance.model_dump())
+        self.collection.insert_one(appliance.model_dump(), session=session)
 
     def update_appliance(
         self, appliance_id: str, user_id: str, data: ApplianceUpdate
