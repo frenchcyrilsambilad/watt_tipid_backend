@@ -66,7 +66,7 @@ REPORTS: Dict[ReportType, ReportTypeInfo] = {
     ),
     "subscription_income": ReportTypeInfo(
         type="subscription_income", title="Simulated subscription sales",
-        description="Demo plan activations by Philippine month for existing households matching the selected location. Plan changes create a simulated activation at the new plan price. Real payments are ₱0.",
+        description="Simulated paid activations by Philippine month and plan for existing households in the selected location. A plan switch counts as a new activation at its recorded demo price.",
         uses_period=True,
     ),
 }
@@ -351,6 +351,7 @@ class ReportService:
         cents: dict[str, int] = defaultdict(int)
         counts: dict[str, int] = defaultdict(int)
         plan_sales: dict[tuple[str, str], int] = defaultdict(int)
+        plan_counts: dict[tuple[str, str], int] = defaultdict(int)
         for account in self.repo.list_subscription_accounts(user_ids, include_events=True):
             for event in account.get("events", []):
                 if (event.get("demo_only") is True and event["kind"] == "activation"
@@ -358,27 +359,33 @@ class ReportService:
                     month = to_ph_month(event["created_at"])
                     cents[month] += event["amount_centavos"]
                     counts[month] += 1
-                    plan_sales[(month, event["plan"]["code"])] += event["amount_centavos"]
+                    code = event["plan"]["code"]
+                    bucket = code if code in {"standard", "premium"} else "other"
+                    plan_sales[(month, bucket)] += event["amount_centavos"]
+                    plan_counts[(month, bucket)] += 1
         rows: Rows = [{"month": month, "simulated_payments": counts[month],
                        "simulated_income_php": cents[month] / 100, "real_income_php": 0} for month in months]
         totals: dict[str, ReportValue] = {"month": "Total", "simulated_payments": sum(counts.values()),
                                         "simulated_income_php": sum(cents.values()) / 100, "real_income_php": 0}
-        for code in ("standard", "premium"):
-            key = f"{code}_sales_php"
+        breakdown_columns: list[ReportColumn] = []
+        for code, name in (("standard", "Standard"), ("premium", "Premium"), ("other", "Earlier demo plans")):
+            sales_key = f"{code}_sales_php"
+            count_key = f"{code}_activations"
             for month, row in zip(months, rows):
-                row[key] = plan_sales[(month, code)] / 100
-            totals[key] = sum(plan_sales[(month, code)] for month in months) / 100
-        for month, row in zip(months, rows):
-            row["other_sales_php"] = (cents[month] - plan_sales[(month, "standard")] - plan_sales[(month, "premium")]) / 100
-        totals["other_sales_php"] = sum(amount for (_month, code), amount in plan_sales.items()
-                                        if code not in {"standard", "premium"}) / 100
+                row[sales_key] = plan_sales[(month, code)] / 100
+                row[count_key] = plan_counts[(month, code)]
+            totals[sales_key] = sum(plan_sales[(month, code)] for month in months) / 100
+            totals[count_key] = sum(plan_counts[(month, code)] for month in months)
+            if code != "other" or totals[count_key]:
+                breakdown_columns.extend([
+                    ReportColumn(key=count_key, label=f"{name} activations", kind="integer"),
+                    ReportColumn(key=sales_key, label=f"{name} sales (PHP)", kind="currency"),
+                ])
         columns = [ReportColumn(key="month", label="Philippine month", kind="month"),
-            ReportColumn(key="simulated_payments", label="Demo activations", kind="integer"),
+            ReportColumn(key="simulated_payments", label="Total activations", kind="integer"),
             ReportColumn(key="simulated_income_php", label="Total simulated sales (PHP)", kind="currency"),
-            ReportColumn(key="real_income_php", label="Real income (PHP)", kind="currency"),
-            ReportColumn(key="standard_sales_php", label="Standard sales (PHP)", kind="currency"),
-            ReportColumn(key="premium_sales_php", label="Premium sales (PHP)", kind="currency"),
-            ReportColumn(key="other_sales_php", label="Earlier demo plans (PHP)", kind="currency")]
+            *breakdown_columns,
+            ReportColumn(key="real_income_php", label="Real payments received (PHP)", kind="currency")]
         return columns, rows, totals
 
     @staticmethod

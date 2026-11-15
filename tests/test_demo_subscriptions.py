@@ -101,7 +101,9 @@ def test_approved_tiers_switch_directly_and_sales_reconcile(setup, monkeypatch):
     assert service.activate(actor, actor.id, premium_request).replayed
     sales = reports.build("subscription_income", "2026-11", "2026-11", None).totals
     assert sales["standard_sales_php"] == 99
+    assert sales["standard_activations"] == 1
     assert sales["premium_sales_php"] == 199
+    assert sales["premium_activations"] == 1
     assert sales["simulated_income_php"] == 298
     assert sales["real_income_php"] == 0
     clock["now"] = premium.state.period_end
@@ -332,6 +334,9 @@ def test_reports_reconcile_by_location_and_philippine_month_without_real_income(
     assert [r["simulated_income_php"] for r in report.rows] == [99.01, 99.01]
     assert report.totals["simulated_income_php"] == 198.02
     assert report.totals["simulated_payments"] == 2
+    assert report.totals["other_sales_php"] == 198.02
+    assert report.totals["other_activations"] == 2
+    assert sum(row["other_activations"] for row in report.rows) == 2
     assert report.totals["real_income_php"] == 0
     cebu = reports.build("subscription_income", "2026-10", "2026-11", "Cebu")
     assert cebu.totals["simulated_income_php"] == 99.01
