@@ -455,3 +455,36 @@ def test_gemini_adapter_closes_client_on_failure():
         with pytest.raises(BillReaderUnavailable):
             asyncio.run(BillExtractor('synthetic-key', 'synthetic-model').read(PNG, 'image/png'))
     aio.__aexit__.assert_awaited_once()
+
+
+@pytest.mark.parametrize("status, expected_attempts", [(503, 2), (403, 1)])
+def test_gemini_adapter_retries_only_the_transient_provider_error(monkeypatch, status, expected_attempts):
+    import asyncio
+    import httpx
+    from app.services import bill_extractor
+
+    requests = []
+    real_client = bill_extractor.genai.Client
+
+    def respond(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(status, json={"error": {"code": status, "message": "Synthetic error"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [
+            {"text": SAMPLE_READING.model_dump_json()},
+        ]}}]})
+
+    def client_with_mock_transport(*, api_key, http_options):
+        http_options.httpx_async_client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        if http_options.retry_options:
+            http_options.retry_options.max_delay = 0.01
+        return real_client(api_key=api_key, http_options=http_options)
+
+    monkeypatch.setattr(bill_extractor.genai, "Client", client_with_mock_transport)
+    extractor = bill_extractor.BillExtractor("synthetic-key", "synthetic-model")
+    if status == 503:
+        assert asyncio.run(extractor.read(PNG, "image/png")) == SAMPLE_READING
+    else:
+        with pytest.raises(BillReaderUnavailable):
+            asyncio.run(extractor.read(PNG, "image/png"))
+    assert len(requests) == expected_attempts
