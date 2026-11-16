@@ -2,12 +2,13 @@
 AI bill reader: turns a photo or PDF of an electricity bill into structured fields with Gemini.
 """
 
+import asyncio
 import logging
 from datetime import date
 from typing import List, Optional
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from pydantic import BaseModel, Field
 
 from app.core.config import GEMINI_API_KEY, GEMINI_MODEL
@@ -64,21 +65,31 @@ class BillExtractor:
         """Send the file to Gemini and return the structured reading"""
         if not self.api_key or not self.model:
             raise BillReaderUnavailable("Gemini is not configured")
+        http_options = types.HttpOptions(
+            timeout=READ_TIMEOUT_MS,
+            retry_options=types.HttpRetryOptions(
+                attempts=3,
+                initial_delay=0.5,
+                max_delay=3.0,
+                http_status_codes=[500, 502, 503, 504],
+            ),
+        )
         try:
-            async with genai.Client(
-                api_key=self.api_key, http_options=types.HttpOptions(timeout=READ_TIMEOUT_MS)
-            ).aio as client:
-                response = await client.models.generate_content(
-                    model=self.model,
-                    contents=[types.Part.from_bytes(data=content, mime_type=mime_type), EXTRACTION_PROMPT],
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=BillReading,
-                        temperature=0,
-                    ),
-                )
+            # Keep retries within the original scan deadline.
+            async with asyncio.timeout(READ_TIMEOUT_MS / 1000):
+                async with genai.Client(api_key=self.api_key, http_options=http_options).aio as client:
+                    response = await client.models.generate_content(
+                        model=self.model,
+                        contents=[types.Part.from_bytes(data=content, mime_type=mime_type), EXTRACTION_PROMPT],
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            response_schema=BillReading,
+                            temperature=0,
+                        ),
+                    )
         except Exception as exc:  # pylint: disable=broad-except
-            logger.warning("Bill reader request failed: %s", type(exc).__name__)
+            code = exc.code if isinstance(exc, errors.APIError) else None
+            logger.warning("Bill reader request failed: %s (provider status %s)", type(exc).__name__, code)
             raise BillReaderUnavailable("Bill reader request failed") from exc
 
         parsed = response.parsed
