@@ -179,6 +179,22 @@ def get_email_change_template(code: str) -> Tuple[str, str, str]:
     return subject, text_content, html_content
 
 
+def get_password_reset_template(code: str, minutes: int) -> Tuple[str, str, str]:
+    subject = "Reset your password - WattTipid"
+    instructions = (
+        f"This single-use code expires in {minutes} minutes. "
+        "If you did not request a password reset, you can ignore this email."
+    )
+    text = f"Your WattTipid password reset code is {code}.\n\n{instructions}"
+    html = (
+        '<h1 style="color:#2e7d32">WattTipid</h1>'
+        "<h2>Reset your password</h2>"
+        f'<p>Your reset code is <strong style="font-size:24px">{code}</strong>.</p>'
+        f"<p>{instructions}</p>"
+    )
+    return subject, text, html
+
+
 def get_contact_form_template(
     full_name: str, sender_email: str, message: str
 ) -> Tuple[str, str, str]:

@@ -5,9 +5,9 @@ Authentication dependencies
 from datetime import timezone
 
 from fastapi import Request, HTTPException, status, Depends
+from starlette.concurrency import run_in_threadpool
 from app.core.security import decode_access_token
 from app.database.models import UserRole
-from app.database.redis import redis_client
 from app.schemas.auth import User
 from app.core.logging_config import bind_user_context
 from app.dependencies.repositories import (
@@ -47,38 +47,21 @@ async def get_current_user(
             detail=f"Invalid token: {e}",
         ) from e
 
-    cache_key = f"user:{user_id}"
-
-    # 1. Check Redis
-    cached_user = await redis_client.get(cache_key)
-    if cached_user:
-        user = User.model_validate_json(cached_user)
-    else:
-        # 2. Redis miss -> MongoDB
-        user_db = user_repo.get_by_id(user_id)
-        if not user_db:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="User not found",
-            )
-
-        user = User(
-            id=user_db.id,
-            email=user_db.email,
-            password=user_db.password,
-            first_name=user_db.first_name,
-            last_name=user_db.last_name,
-            is_active=user_db.is_active,
-            role=user_db.role,
-            barangay_city=user_db.barangay_city,
-            created_at=user_db.created_at,
+    # Password resets commit the session version with the new password.
+    # Read the current account so cached data cannot accept a retired session.
+    user_db = await run_in_threadpool(user_repo.get_by_id, user_id)
+    if not user_db:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found",
+        )
+    if payload.get("session_version", 0) != user_db.session_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your session has ended. Please sign in again.",
         )
 
-        # 3. Store in Redis for 15 minutes
-        await redis_client.set(cache_key, user.model_dump_json(), ex=900)
-
-    # Suspended accounts lose access immediately (admin actions clear the cache)
-    if not user.is_active:
+    if not user_db.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account has been suspended",
@@ -102,7 +85,7 @@ async def get_current_user(
     # During maintenance households only reach /auth (so the app knows who is signed in)
     if (
         settings.maintenance_mode
-        and user.role != UserRole.ADMIN
+        and user_db.role != UserRole.ADMIN
         and not request.url.path.startswith("/auth/")
     ):
         raise HTTPException(
@@ -110,7 +93,7 @@ async def get_current_user(
             detail=settings.maintenance_message,
         )
 
-    return user
+    return User.model_validate(user_db, from_attributes=True)
 
 
 async def get_current_admin(

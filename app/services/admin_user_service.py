@@ -181,7 +181,9 @@ class AdminUserService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Email already registered",
                     )
-            changes["email"] = new_email
+                changes["email"] = new_email
+            else:
+                changes.pop("email")
 
         if changes:
             self.user_repo.update_fields(user_id, changes)

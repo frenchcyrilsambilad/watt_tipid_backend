@@ -4,8 +4,9 @@ Authentication schemas
 
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from app.database.models import UserRole
+from app.schemas.user_settings import NewPasswordFields
 
 
 class RegisterRequest(BaseModel):
@@ -74,3 +75,23 @@ class RegisterResendRequest(BaseModel):
     """Registration code resend request schema"""
 
     email: EmailStr
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirmRequest(NewPasswordFields):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+    @field_validator("new_password")
+    @classmethod
+    def within_bcrypt_limit(cls, password: str) -> str:
+        if len(password.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes")
+        return password
+
+
+class PasswordResetResponse(BaseModel):
+    message: str

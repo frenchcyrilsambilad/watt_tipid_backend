@@ -2,10 +2,11 @@
 Auth service layer containing authentication business logic.
 """
 
-import uuid
-import logging
+import hmac
 import json
+import logging
 import secrets
+import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Tuple
 from fastapi import HTTPException, status, BackgroundTasks
@@ -15,7 +16,12 @@ from google.auth.transport import requests as google_requests
 from app.database.models import UserInDB, RefreshTokenInDB
 from app.repositories.user import UserRepository
 from app.repositories.refresh_token import RefreshTokenRepository
-from app.schemas.auth import RegisterRequest, LoginRequest, UserResponse
+from app.schemas.auth import (
+    LoginRequest,
+    PasswordResetConfirmRequest,
+    RegisterRequest,
+    UserResponse,
+)
 from app.core.security import (
     hash_password,
     verify_password,
@@ -29,12 +35,20 @@ from app.core.config import (
     EMAIL_VERIFICATION_RESEND_SECONDS,
     EMAIL_VERIFICATION_MAX_ATTEMPTS,
     GOOGLE_CLIENT_ID,
+    JWT_SECRET,
 )
 from app.core.logging_config import bind_user_context
 from app.database.redis import redis_client
 from app.services.email_service import EmailService
 
 logger = logging.getLogger(__name__)
+PASSWORD_RESET_REQUEST_LIMIT = 3
+PASSWORD_RESET_REQUEST_WINDOW = 3600
+
+
+def _password_reset_digest(email: str, code: str) -> str:
+    value = f"password-reset:{email}:{code}".encode()
+    return hmac.digest(JWT_SECRET.encode(), value, "sha256").hex()
 
 
 class AuthService:
@@ -219,6 +233,64 @@ class AuthService:
         )
         logger.info("Resent registration verification code to %s", normalized_email)
 
+    async def request_password_reset(
+        self, email: str, background_tasks: BackgroundTasks
+    ) -> None:
+        """Apply the same request limits whether or not the email belongs to an account."""
+        email = email.strip().lower()
+        recipient_key = hash_token(email)
+        cooldown = await redis_client.set(
+            f"password-reset:cooldown:{recipient_key}",
+            "1",
+            ex=EMAIL_VERIFICATION_RESEND_SECONDS,
+            nx=True,
+        )
+        if not cooldown:
+            return
+        hour = int(datetime.now(timezone.utc).timestamp()) // PASSWORD_RESET_REQUEST_WINDOW
+        limit_key = f"password-reset:requests:{hour}:{recipient_key}"
+        count = await redis_client.incr(limit_key)
+        if count == 1:
+            await redis_client.expire(limit_key, PASSWORD_RESET_REQUEST_WINDOW)
+        if count <= PASSWORD_RESET_REQUEST_LIMIT:
+            background_tasks.add_task(self._send_password_reset, email)
+
+    def _send_password_reset(self, email: str) -> None:
+        """Look up eligible accounts and deliver codes after the generic response."""
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        expires_at = datetime.now(timezone.utc) + timedelta(
+            minutes=EMAIL_VERIFICATION_EXPIRE_MINUTES
+        )
+        if self.user_repo.issue_password_reset(
+            email, _password_reset_digest(email, code), expires_at
+        ):
+            try:
+                self.email_service.send_verification_email(email, code, "password_reset")
+            except RuntimeError:
+                # The mail service already logged the delivery failure.
+                return
+
+    def confirm_password_reset(
+        self, data: PasswordResetConfirmRequest, background_tasks: BackgroundTasks
+    ) -> None:
+        email = data.email.strip().lower()
+        code_hash = _password_reset_digest(email, data.code)
+        invalid_code = HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset code. Request a new code and try again.",
+        )
+        if not self.user_repo.check_password_reset(
+            email, code_hash, datetime.now(timezone.utc), EMAIL_VERIFICATION_MAX_ATTEMPTS
+        ):
+            raise invalid_code
+        password_hash = hash_password(data.new_password)
+        if not self.user_repo.complete_password_reset(
+            email, code_hash, datetime.now(timezone.utc),
+            EMAIL_VERIFICATION_MAX_ATTEMPTS, password_hash,
+        ):
+            raise invalid_code
+        background_tasks.add_task(self.email_service.send_password_reset_confirmation, email)
+
     def login(self, data: LoginRequest) -> Tuple[UserResponse, str, str]:
         """Authenticate user credentials and generate access/refresh tokens"""
         user_db = self.user_repo.get_by_email(data.email)
@@ -235,7 +307,7 @@ class AuthService:
 
         user_id = user_db.id
 
-        access_token = create_access_token(user_id)
+        access_token = create_access_token(user_id, user_db.session_version)
         raw_refresh_token = generate_refresh_token()
         hashed_refresh_token = hash_token(raw_refresh_token)
 
@@ -248,6 +320,7 @@ class AuthService:
             token_hash=hashed_refresh_token,
             expires_at=expires_at,
             revoked=False,
+            session_version=user_db.session_version,
             created_at=datetime.now(timezone.utc),
         )
 
@@ -356,7 +429,7 @@ class AuthService:
             self.user_repo.create_user(user_db)
 
         user_id = user_db.id
-        access_token = create_access_token(user_id)
+        access_token = create_access_token(user_id, user_db.session_version)
         raw_refresh_token = generate_refresh_token()
         hashed_refresh_token = hash_token(raw_refresh_token)
 
@@ -369,6 +442,7 @@ class AuthService:
             token_hash=hashed_refresh_token,
             expires_at=expires_at,
             revoked=False,
+            session_version=user_db.session_version,
             created_at=datetime.now(timezone.utc),
         )
 
@@ -420,11 +494,17 @@ class AuthService:
                 detail="Account is no longer active",
             )
 
+        if token_record.session_version != user_db.session_version:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Your session has ended. Please sign in again.",
+            )
+
         # Revoke old token
         self.refresh_token_repo.revoke_token_by_id(token_record.id)
 
         # Generate new tokens (Rotation)
-        new_access_token = create_access_token(user_id)
+        new_access_token = create_access_token(user_id, user_db.session_version)
         new_raw_refresh_token = generate_refresh_token()
         new_hashed_refresh_token = hash_token(new_raw_refresh_token)
 
@@ -437,6 +517,7 @@ class AuthService:
             token_hash=new_hashed_refresh_token,
             expires_at=new_expires_at,
             revoked=False,
+            session_version=user_db.session_version,
             created_at=datetime.now(timezone.utc),
         )
 

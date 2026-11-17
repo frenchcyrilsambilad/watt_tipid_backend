@@ -45,10 +45,9 @@ class UserEmailResponse(BaseModel):
     email: EmailStr
 
 
-class UserPasswordUpdateRequest(BaseModel):
-    """Inbound request to update user password with complexity constraints"""
+class NewPasswordFields(BaseModel):
+    """Password strength and confirmation shared by password changes and resets."""
 
-    current_password: str = Field(..., description="Current password")
     new_password: str = Field(..., min_length=8, description="New password")
     confirm_password: str = Field(..., min_length=8, description="Confirm new password")
 
@@ -72,6 +71,12 @@ class UserPasswordUpdateRequest(BaseModel):
         if self.new_password != self.confirm_password:
             raise ValueError("New password and confirm password do not match")
         return self
+
+
+class UserPasswordUpdateRequest(NewPasswordFields):
+    """Inbound request to update the password from an authenticated session."""
+
+    current_password: str = Field(..., description="Current password")
 
 
 class UserPasswordResponse(BaseModel):

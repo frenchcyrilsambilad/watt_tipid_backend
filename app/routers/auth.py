@@ -2,6 +2,7 @@
 Authentication endpoints
 """
 
+import logging
 from typing import Annotated
 from fastapi import (
     APIRouter,
@@ -12,6 +13,8 @@ from fastapi import (
     Depends,
     BackgroundTasks,
 )
+from redis.exceptions import RedisError
+from starlette.concurrency import run_in_threadpool
 
 from app.schemas.auth import (
     RegisterRequest,
@@ -21,6 +24,9 @@ from app.schemas.auth import (
     User,
     RegisterVerifyRequest,
     RegisterResendRequest,
+    PasswordResetRequest,
+    PasswordResetConfirmRequest,
+    PasswordResetResponse,
 )
 from app.core.config import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
@@ -34,6 +40,7 @@ from app.services.auth_service import AuthService
 from app.services.system_settings_service import SystemSettingsService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -90,6 +97,43 @@ async def register_resend(
     """Resend registration verification code"""
     await auth_service.resend_register_code(data.email, background_tasks)
     return {"message": "Verification code resent"}
+
+
+@router.post(
+    "/password-reset/request",
+    response_model=PasswordResetResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def request_password_reset(
+    data: PasswordResetRequest,
+    background_tasks: BackgroundTasks,
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+):
+    await auth_service.request_password_reset(data.email, background_tasks)
+    return PasswordResetResponse(
+        message="If this email can be used to reset your password, we'll send a code."
+    )
+
+
+@router.post(
+    "/password-reset/confirm",
+    response_model=PasswordResetResponse,
+    responses={400: {"description": "Invalid, expired or exhausted reset code"}},
+)
+async def confirm_password_reset(
+    data: PasswordResetConfirmRequest,
+    background_tasks: BackgroundTasks,
+    auth_service: Annotated[AuthService, Depends(get_auth_service)],
+    settings_service: Annotated[SystemSettingsService, Depends(get_system_settings_service)],
+):
+    await run_in_threadpool(auth_service.confirm_password_reset, data, background_tasks)
+    try:
+        await settings_service.clear_login_failures(data.email.strip().lower())
+    except RedisError:
+        logger.exception("Could not clear the sign-in limit after a password reset")
+    return PasswordResetResponse(
+        message="Password reset successfully. Sign in with your new password."
+    )
 
 
 @router.post(

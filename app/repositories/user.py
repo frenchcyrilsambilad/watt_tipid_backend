@@ -3,7 +3,7 @@ User repository for accessing the users collection.
 """
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Any, List
 from pymongo.collection import Collection
 from app.database.models import UserInDB, UserRole
@@ -81,15 +81,80 @@ class UserRepository:
         """Update user email address"""
         result = self.collection.update_one(
             {"id": user_id},
-            {"$set": {"email": email}},
+            {
+                "$set": {"email": email, "email_verified_at": datetime.now(timezone.utc)},
+                "$unset": {"password_reset": ""},
+            },
         )
         return result.modified_count > 0
 
-    def update_password(self, user_id: str, password_hash: str) -> bool:
+    def update_password(
+        self, user_id: str, password_hash: str, *, current_hash: str | None = None
+    ) -> bool:
         """Update user password hash"""
+        selector: dict[str, Any] = {"id": user_id}
+        if current_hash is not None:
+            selector["password"] = current_hash
         result = self.collection.update_one(
-            {"id": user_id},
-            {"$set": {"password": password_hash}},
+            selector,
+            {"$set": {"password": password_hash}, "$unset": {"password_reset": ""}},
+        )
+        return result.modified_count > 0
+
+    @staticmethod
+    def _password_reset_account(email: str) -> dict[str, Any]:
+        return {
+            "email": email,
+            "is_active": True,
+            "email_verified_at": {"$type": "date"},
+            "password": {"$type": "string", "$ne": ""},
+        }
+
+    def issue_password_reset(self, email: str, code_hash: str, expires_at: datetime) -> bool:
+        """Store one code for a verified, active password account."""
+        result = self.collection.update_one(
+            self._password_reset_account(email),
+            {"$set": {
+                "password_reset": {"code_hash": code_hash, "expires_at": expires_at, "attempts": 0}
+            }},
+        )
+        return result.modified_count > 0
+
+    def check_password_reset(
+        self, email: str, code_hash: str, now: datetime, max_attempts: int,
+    ) -> bool:
+        """Reject unusable codes before hashing the new password and count wrong guesses."""
+        selector = {
+            **self._password_reset_account(email),
+            "password_reset.expires_at": {"$gt": now},
+            "password_reset.attempts": {"$lt": max_attempts},
+        }
+        if self.collection.find_one(
+            {**selector, "password_reset.code_hash": code_hash}, {"_id": 1}
+        ):
+            return True
+        self.collection.update_one(
+            {**selector, "password_reset.code_hash": {"$ne": code_hash}},
+            {"$inc": {"password_reset.attempts": 1}},
+        )
+        return False
+
+    def complete_password_reset(
+        self, email: str, code_hash: str, now: datetime, max_attempts: int, password_hash: str,
+    ) -> bool:
+        """Consume the code, replace the password and invalidate sessions atomically."""
+        result = self.collection.update_one(
+            {
+                **self._password_reset_account(email),
+                "password_reset.code_hash": code_hash,
+                "password_reset.expires_at": {"$gt": now},
+                "password_reset.attempts": {"$lt": max_attempts},
+            },
+            {
+                "$set": {"password": password_hash},
+                "$inc": {"session_version": 1},
+                "$unset": {"password_reset": ""},
+            },
         )
         return result.modified_count > 0
 
@@ -140,7 +205,13 @@ class UserRepository:
         """Set arbitrary top-level fields on a user document"""
         if not fields:
             return False
-        result = self.collection.update_one({"id": user_id}, {"$set": fields})
+        update: dict[str, Any] = {"$set": fields}
+        if "email" in fields:
+            update = {
+                "$set": {**fields, "email_verified_at": None},
+                "$unset": {"password_reset": ""},
+            }
+        result = self.collection.update_one({"id": user_id}, update)
         return result.modified_count > 0
 
     def delete_user(self, user_id: str) -> bool:

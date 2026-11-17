@@ -164,7 +164,7 @@ def test_suspended_user_is_blocked_on_every_request():
     """The real get_current_user rejects a suspended account even with a valid token"""
     app.dependency_overrides.pop(get_current_user)
     suspended = household_user.model_copy(update={"is_active": False})
-    redis_client.get.return_value = suspended.model_dump_json()
+    mock_user_repo.get_by_id.return_value = UserInDB.model_validate(suspended, from_attributes=True)
 
     response = client.get(
         "/auth/me", cookies={"access_token": create_access_token(HOUSEHOLD_ID)}

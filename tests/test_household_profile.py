@@ -14,6 +14,7 @@ from app.core.config import JWT_ALGORITHM, JWT_SECRET
 with patch("pymongo.MongoClient"):
     from app.routers.household import router
     from app.dependencies.repositories import get_user_repository
+    from app.database.models import SystemSettingsInDB
     from app.repositories.user import UserRepository
     import app.dependencies.auth as auth
     import app.services.household_service as household_service
@@ -54,7 +55,7 @@ def household_api(monkeypatch):
     repository = UserRepository(collection)
     redis = AsyncMock()
     redis.get.return_value = None
-    monkeypatch.setattr(auth, "redis_client", redis)
+    monkeypatch.setattr(auth, "load_settings", AsyncMock(return_value=SystemSettingsInDB()))
     monkeypatch.setattr(household_service, "redis_client", redis)
     api = FastAPI()
     api.include_router(router)

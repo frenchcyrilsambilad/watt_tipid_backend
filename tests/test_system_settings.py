@@ -135,9 +135,13 @@ def token_for(user_id: str, issued_at: datetime) -> str:
 
 
 def sign_in_for_real(user: User, issued_at: datetime = NOW) -> dict:
-    """Use the real get_current_user with a cached user and a token"""
+    """Use the real get_current_user with a stored user and a token"""
     app.dependency_overrides.pop(get_current_user)
-    redis_values[f"user:{user.id}"] = user.model_dump_json()
+    active_users = {
+        item.id: UserInDB.model_validate(item, from_attributes=True)
+        for item in (user, admin_user)
+    }
+    mock_user_repo.get_by_id.side_effect = active_users.get
     return {"access_token": token_for(user.id, issued_at)}
 
 
@@ -282,7 +286,6 @@ def test_maintenance_blocks_households_but_not_admins():
     assert me.status_code == 200
 
     admin_cookies = {"access_token": token_for(admin_user.id, NOW)}
-    redis_values[f"user:{admin_user.id}"] = admin_user.model_dump_json()
     assert get_with_cookies("/admin/system/settings", admin_cookies).status_code == 200
 
 

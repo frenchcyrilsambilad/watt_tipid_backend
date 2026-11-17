@@ -12,6 +12,8 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 
 from app.routers import (
     auth,
@@ -106,6 +108,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    if request.url.path.rstrip("/") == "/auth/password-reset/confirm":
+        # The default FastAPI response can include the code or password verbatim.
+        return JSONResponse(
+            status_code=422,
+            content={"detail": [
+                {"loc": error["loc"], "msg": error["msg"], "type": error["type"]}
+                for error in exc.errors()
+            ]},
+        )
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.exception_handler(Exception)
