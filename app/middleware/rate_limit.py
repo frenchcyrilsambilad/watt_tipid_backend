@@ -5,24 +5,45 @@ Rate limit middleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from jose import JWTError
 
+from app.core.config import JWT_SECRET
+from app.core.security import decode_access_token
 from app.database.redis import redis_client
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """
-    Rate limit middleware for IP addresses
-    """
+    """Give verified sessions their own budget and rate-limit public entry by IP."""
 
     REQUEST_LIMIT = 100
     WINDOW = 60
 
-    async def dispatch(self, request: Request, call_next):
-
+    @staticmethod
+    def _request_key(request: Request) -> str:
         ip = request.client.host if request.client else "unknown"
+        ip_key = f"rate:ip:{ip}"
+        path = request.url.path.rstrip("/")
+        # Authentication actions and contact submissions keep the IP limit even
+        # when a caller sends a signed session cookie.
+        if (path.startswith("/auth/") and path != "/auth/me") or path == "/contact":
+            return ip_key
 
-        key = f"rate:ip:{ip}"
+        token = request.cookies.get("access_token")
+        if not token or not JWT_SECRET:
+            return ip_key
 
+        try:
+            claims = decode_access_token(token)
+        except JWTError:
+            return ip_key
+
+        subject = claims.get("sub")
+        if isinstance(subject, str) and subject and claims.get("exp") is not None:
+            return f"rate:request:account:{subject}"
+        return ip_key
+
+    async def dispatch(self, request: Request, call_next):
+        key = self._request_key(request)
         count = await redis_client.incr(key)
 
         if count == 1:

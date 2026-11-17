@@ -4,10 +4,8 @@ Authentication dependencies
 
 from datetime import timezone
 
-from jose import jwt
-
 from fastapi import Request, HTTPException, status, Depends
-from app.core.config import JWT_SECRET, JWT_ALGORITHM
+from app.core.security import decode_access_token
 from app.database.models import UserRole
 from app.database.redis import redis_client
 from app.schemas.auth import User
@@ -37,7 +35,7 @@ async def get_current_user(
         )
 
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        payload = decode_access_token(token)
         user_id = payload.get("sub")
         if not user_id:
             raise ValueError("sub is missing")
