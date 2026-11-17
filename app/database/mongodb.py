@@ -26,6 +26,9 @@ bills_collection: Collection = database["bills"]
 conversations_collection: Collection = database["conversations"]
 challenges_collection: Collection = database["savings_challenges"]
 
+# Authentication checks the active account and its session version on each request.
+users_collection.create_index("id")
+
 # Create partial unique index on google_id field for Google-linked accounts
 users_collection.create_index(
     "google_id",

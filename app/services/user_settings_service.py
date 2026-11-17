@@ -315,7 +315,10 @@ class UserSettingsService:
 
         hashed = hash_password(data.new_password)
 
-        self.user_repo.update_password(user_id, hashed)
+        if not self.user_repo.update_password(user_id, hashed, current_hash=user_db.password):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect password"
+            )
         logger.info("Updated user password")
 
         # Revoke all active refresh tokens

@@ -106,6 +106,7 @@ class UserInDB(BaseModel):
     email_verified_at: Optional[datetime] = Field(
         default=None, description="UTC email verification time"
     )
+    session_version: int = 0
     settings: UserSettings = Field(
         default_factory=UserSettings,
         description="User configuration settings",
@@ -124,6 +125,7 @@ class RefreshTokenInDB(BaseModel):
     token_hash: str = Field(..., description="SHA-256 hash of the raw refresh token")
     expires_at: datetime = Field(..., description="UTC expiration time")
     revoked: bool = Field(default=False, description="Whether this token was revoked")
+    session_version: int = 0
     created_at: datetime = Field(..., description=CREATED_AT_DESC)
 
 
