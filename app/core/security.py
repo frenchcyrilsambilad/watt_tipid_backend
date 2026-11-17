@@ -5,6 +5,7 @@ Authentication functions
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from jose import jwt
 from passlib.context import CryptContext
@@ -31,6 +32,11 @@ def create_access_token(user_id: str):
     # "iat" lets admins invalidate every session issued before a point in time
     payload = {"sub": user_id, "exp": expire, "iat": issued_at}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    """Verify an access token against the server's configured signing key."""
+    return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
 
 
 def generate_refresh_token() -> str:

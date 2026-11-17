@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jose import jwt
+from app.core.config import JWT_ALGORITHM, JWT_SECRET
 
 # Repository imports initialize collection indexes; keep all test data local.
 with patch("pymongo.MongoClient"):
@@ -43,7 +44,7 @@ class MemoryUsers:
 def token(user_id="household-a", expired=False):
     return jwt.encode(
         {"sub": user_id, "exp": datetime.now(timezone.utc) + timedelta(hours=-1 if expired else 1)},
-        auth.JWT_SECRET, algorithm=auth.JWT_ALGORITHM,
+        JWT_SECRET, algorithm=JWT_ALGORITHM,
     )
 
 
