@@ -8,13 +8,12 @@ from datetime import datetime, timezone
 from typing import Any, List
 from fastapi import HTTPException, status
 from pymongo.client_session import ClientSession
-from app.core import config
 from app.repositories.appliance import ApplianceRepository
 from app.repositories.saving_tip import SavingTipRepository
 from app.repositories.subscription import SubscriptionRepository
 from app.database.models import ApplianceInDB, ApplianceAnalysisStatus
 from app.schemas.energy import ApplianceCreate, ApplianceUpdate, ApplianceResponse
-from app.services.subscription_service import effective_plan
+from app.services.subscription_service import access_enabled, effective_plan
 from app.utils.energy_calc import calculate_appliance_kwh
 from app.utils.household_snapshot import serialize_appliance_snapshot
 
@@ -73,7 +72,7 @@ class ApplianceService:
             updated_at=now,
         )
 
-        if config.DEMO_PLAN_LIMITS_ENABLED:
+        if access_enabled():
             if self.subscriptions is None:
                 raise RuntimeError("Appliance plan limits require a subscription repository")
 

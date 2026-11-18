@@ -31,6 +31,12 @@ class UserRepository:
         doc = self.collection.find_one({"id": user_id})
         return self._to_model(doc)
 
+    def subscriber_profiles(self, user_ids: list[str]) -> dict[str, dict[str, Any]]:
+        return {doc["id"]: doc for doc in self.collection.find(
+            {"id": {"$in": user_ids}},
+            {"_id": 0, "id": 1, "first_name": 1, "last_name": 1, "is_active": 1},
+        )}
+
     def get_by_email(self, email: str) -> Optional[UserInDB]:
         """Fetch user by email address"""
         doc = self.collection.find_one({"email": email})

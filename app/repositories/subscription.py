@@ -1,4 +1,4 @@
-"""Atomic demo account state and event ledger, with no payment-provider integration."""
+"""Store subscription account state and serialize entitlement changes."""
 
 from typing import Any, Callable, TypeVar
 from datetime import datetime, timezone
@@ -6,6 +6,7 @@ from pymongo import ReturnDocument
 from pymongo.client_session import ClientSession
 from pymongo.collection import Collection
 from pymongo.errors import DuplicateKeyError
+from app.schemas.subscription import PaymentMode
 
 T = TypeVar("T")
 
@@ -50,9 +51,15 @@ class SubscriptionRepository:
         }
 
     def get_account_state(self, user_id: str) -> dict[str, Any]:
-        return restore_utc(self.accounts.find_one({"user_id": user_id}, {"_id": 0, "version": 1, "current": 1})) or {
+        return restore_utc(self.accounts.find_one({"user_id": user_id}, {"_id": 0, "version": 1, "current": 1, "paid": 1})) or {
             "version": 0, "current": None,
         }
+
+    def paid_states(self, user_ids: list[str], mode: PaymentMode) -> dict[str, Any]:
+        return {doc["user_id"]: restore_utc(doc["paid"][mode]) for doc in self.accounts.find(
+            {"user_id": {"$in": user_ids}, f"paid.{mode}": {"$exists": True}},
+            {"_id": 0, "user_id": 1, f"paid.{mode}": 1},
+        )}
 
     def serialize_appliance_creation(
         self, user_id: str, create: Callable[[ClientSession, dict[str, Any]], T],
@@ -64,7 +71,7 @@ class SubscriptionRepository:
         def transaction(session: ClientSession) -> T:
             account = self.accounts.find_one_and_update(
                 {"user_id": user_id}, {"$inc": {"appliance_creation_revision": 1}},
-                projection={"_id": 0, "current": 1}, return_document=ReturnDocument.AFTER, session=session,
+                projection={"_id": 0, "current": 1, "paid": 1}, return_document=ReturnDocument.AFTER, session=session,
             )
             if account is None:
                 raise LookupError("Subscription account disappeared during appliance creation")

@@ -39,6 +39,7 @@ from app.routers import (
     conversations,
     challenges,
     subscriptions,
+    checkout,
 )
 from app.database.redis import redis_client
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -85,6 +86,7 @@ app.include_router(content.router)
 app.include_router(admin_reference.router)
 app.include_router(admin_households.router)
 app.include_router(reference.router)
+app.include_router(checkout.router)
 app.include_router(admin_reports.router)
 app.include_router(admin_system.router)
 app.include_router(system.router)
