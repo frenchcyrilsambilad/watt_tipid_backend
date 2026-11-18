@@ -224,7 +224,7 @@ def test_checkout_api_and_reports_commit_once_on_replica_set(replica_db, monkeyp
         assert webhook(session="cs_wrong") == 409
         with ThreadPoolExecutor(max_workers=4) as pool:
             calls = [pool.submit(webhook, session="cs_check1") for _ in range(4)]
-            assert [call.result() for call in calls] == [204] * 4
+        assert [call.result() for call in calls] == [200] * 4
         assert client.get(payment_path).json()["status"] == "succeeded"
         current = client.get("/subscriptions/me").json()
         assert current["version"] == 1 and current["current_plan"]["code"] == "premium"
@@ -270,7 +270,9 @@ def test_checkout_api_and_reports_commit_once_on_replica_set(replica_db, monkeyp
         assert standard["mode"] == "live" and standard["amount_centavos"] == 9900
         raw, signature = signed_event(standard["id"], amount=9900, live=True,
                                      session="cs_check3", payment="pay_liveexample")
-        assert client.post("/webhooks/paymongo", content=raw, headers={"Paymongo-Signature": signature}).status_code == 204
+        acknowledgment = client.post("/webhooks/paymongo", content=raw, headers={"Paymongo-Signature": signature})
+        assert acknowledgment.status_code == 200
+        assert acknowledgment.json() == {"received": True}
         state = client.get("/subscriptions/me").json()
         assert state["current_plan"]["code"] == "standard" and state["current_plan"]["appliance_limit"] == 25
         assert client.get(recommendation).status_code == 403

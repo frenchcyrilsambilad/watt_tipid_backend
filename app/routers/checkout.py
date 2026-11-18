@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.database.mongodb import subscription_checkouts_collection
@@ -57,10 +57,10 @@ def cancel_checkout(order_id: OrderId, actor: Household, service: Service) -> Ch
     return service.cancel(actor, order_id)
 
 
-@router.post("/webhooks/paymongo", status_code=204)
+@router.post("/webhooks/paymongo")
 async def paymongo_webhook(
     request: Request, service: Service, signature: Annotated[str, Header(alias="Paymongo-Signature")] = "",
-) -> Response:
+) -> dict[str, bool]:
     if not signature:
         raise HTTPException(400, "PayMongo signature is required")
     raw = bytearray()
@@ -69,7 +69,7 @@ async def paymongo_webhook(
         if len(raw) > 256_000:
             raise HTTPException(413, "PayMongo webhook is too large")
     await run_in_threadpool(service.webhook, bytes(raw), signature)
-    return Response(status_code=204)
+    return {"received": True}
 
 
 @router.get("/admin/reports/subscribers", response_model=SubscriberReport)
