@@ -135,12 +135,14 @@ def verified_payment(
         if session["type"] != "checkout_session":
             raise ValueError
         attrs = session["attributes"]
+        reference = attrs.get("reference_number")
+        # PayMongo can deliver paid checkouts created elsewhere on the same account.
+        if not isinstance(reference, str) or not re.fullmatch(r"WT-[a-f0-9]{32}", reference):
+            return None
         paid, = [item for item in attrs["payments"] if item["attributes"]["status"] == "paid"]
         payment = paid["attributes"]
-        reference = attrs["reference_number"]
         amount = payment["amount"]
-        if (not isinstance(reference, str) or not re.fullmatch(r"WT-[a-f0-9]{32}", reference)
-                or type(amount) is not int or amount <= 0 or payment["currency"] != "PHP"):
+        if type(amount) is not int or amount <= 0 or payment["currency"] != "PHP":
             raise ValueError
         paid_at = _event_time(payment.get("paid_at") or event["created_at"])
         if paid_at.timestamp() > now.timestamp() + 300:

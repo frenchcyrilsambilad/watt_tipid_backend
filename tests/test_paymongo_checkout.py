@@ -79,6 +79,14 @@ def test_verified_webhook_rejects_tampering_wrong_mode_and_stale_signatures(alte
         verified_payment(raw, signature, SIGNING_SECRET, "test", NOW + timedelta(minutes=6))
 
 
+@pytest.mark.parametrize("reference", [None, "OTHER-ORDER"])
+def test_verified_webhook_ignores_paid_checkouts_outside_watttipid(reference):
+    raw, signature = signed_event(reference)
+    assert verified_payment(raw, signature, SIGNING_SECRET, "test", NOW) is None
+    with pytest.raises(InvalidWebhook):
+        verified_payment(raw + b" ", signature, SIGNING_SECRET, "test", NOW)
+
+
 def test_matching_energy_labels_and_exact_sku_affiliate(monkeypatch):
     db = mongomock.MongoClient().watttipid
     users = UserRepository(db.users)
@@ -219,6 +227,11 @@ def test_checkout_api_and_reports_commit_once_on_replica_set(replica_db, monkeyp
         def webhook(**values):
             raw, signature = signed_event(reference, **values)
             return client.post("/webhooks/paymongo", content=raw, headers={"Paymongo-Signature": signature}).status_code
+
+        raw, signature = signed_event("OTHER-ORDER", session="cs_check1")
+        acknowledgment = client.post("/webhooks/paymongo", content=raw, headers={"Paymongo-Signature": signature})
+        assert acknowledgment.status_code == 200 and acknowledgment.json() == {"received": True}
+        assert client.get("/subscriptions/me").json()["current_plan"]["code"] == "free"
 
         assert webhook(amount=9900, session="cs_check1") == 400
         assert webhook(session="cs_wrong") == 409
