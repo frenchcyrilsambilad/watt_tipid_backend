@@ -282,7 +282,7 @@ Configured in `.env` (refer to `.env.example`):
 | **Security** | `GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web Client ID for OIDC verification | `your-client-id.apps.googleusercontent.com` |
 | **AI / LLM** | `GEMINI_API_KEY` | API key for Google Gemini LLM | *(Keep Secret)* |
 | **AI / LLM** | `GEMINI_MODEL` | Model ID used by the existing Gemini adapter | See `.env.example` |
-| **Tariff** | `DEFAULT_RATE` | Default rate in PHP per kWh | `12.50` |
+| **Tariff** | `DEFAULT_RATE` | Default rate in PHP per kWh (VECO published rate, effective Oct 23, 2026) | `14.89` |
 | **Email** | `SMTP_HOST` / `SMTP_PORT` | SMTP server configuration | `smtp.gmail.com` / `587` |
 | **Email** | `SMTP_USER` / `SMTP_PASSWORD` | SMTP authentication credentials | *(Keep Secret)* |
 | **Email** | `SMTP_FROM_NAME` | Display name of the SMTP sender | `WattTipid` |
