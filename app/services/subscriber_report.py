@@ -9,7 +9,7 @@ from app.repositories.checkout import CheckoutRepository
 from app.repositories.user import UserRepository
 from app.schemas.checkout import SubscriberPayment, SubscriberReport, SubscriberRow
 from app.schemas.subscription import PaidPlanCode, PaymentMode
-from app.services.subscription_service import active_current
+from app.services.subscription_service import active_current, utc
 from app.utils.ph_time import PH_TIMEZONE
 
 
@@ -57,12 +57,18 @@ def subscriber_report(
             status = "changed_plan"
         else:
             status = "active"
+        access_ends_at = utc(entitlement["period_end"]) if entitlement else None
+        # Whole days of paid access left; a partial day counts as one day.
+        days_remaining = (
+            -(-int((access_ends_at - utc(generated_at)).total_seconds()) // 86400) if access_ends_at else 0
+        )
         name = f"{profile.get('first_name', '')} {profile.get('last_name', '')}".strip() if profile else ""
         rows.append(SubscriberRow(
             user_id=user_id, subscriber_name=name or last["subscriber_name"], plan_code=code,
             plan_name=last["plan"]["name"], status=status,
             amount_paid_centavos=sum(payment.amount_centavos for payment in payments),
-            months_paid=len(payments), payments=payments,
+            months_paid=len(payments), access_ends_at=access_ends_at, days_remaining=days_remaining,
+            payments=payments,
         ))
     rows.sort(key=lambda row: (row.subscriber_name.casefold(), row.user_id))
     total = sum(row.amount_paid_centavos for row in rows)

@@ -45,6 +45,8 @@ class SubscriberRow(BaseModel):
     status: Literal["active", "expired", "changed_plan", "suspended", "closed"]
     amount_paid_centavos: int
     months_paid: int
+    access_ends_at: datetime | None = None
+    days_remaining: int = 0
     payments: list[SubscriberPayment]
 
 

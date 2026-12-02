@@ -268,6 +268,8 @@ def test_checkout_api_and_reports_commit_once_on_replica_set(replica_db, monkeyp
             "Demo Household", 19900, 1, "active",
         )
         assert row["payments"][0]["provider_payment_id"] == PAYMENT
+        assert row["access_ends_at"] == current["period_end"]
+        assert 28 <= row["days_remaining"] <= 31
         assert client.get(f"{report_path}?mode=test&plan=standard&{dates}").json()["subscriber_count"] == 0
         live_report = client.get(f"{report_path}?mode=live&{dates}").json()
         assert live_report["revenue_centavos"] == live_report["subscriber_count"] == 0
