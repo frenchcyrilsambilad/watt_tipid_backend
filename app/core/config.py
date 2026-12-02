@@ -31,6 +31,18 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 DEFAULT_RATE = float(os.getenv("DEFAULT_RATE", "14.89"))  # VECO published rate, effective Oct 23, 2026
 DEMO_PLAN_LIMITS_ENABLED = os.getenv("DEMO_PLAN_LIMITS_ENABLED", "").lower() in {"1", "true"}
 
+PAYMONGO_MODE = os.getenv("PAYMONGO_MODE", "disabled").strip().lower()
+PAYMONGO_SECRET_KEY = os.getenv("PAYMONGO_SECRET_KEY", "").strip()
+PAYMONGO_WEBHOOK_SECRET = os.getenv("PAYMONGO_WEBHOOK_SECRET", "").strip()
+PAYMONGO_RETURN_ORIGIN = os.getenv("PAYMONGO_RETURN_ORIGIN", "").strip().rstrip("/")
+PAYMONGO_PAYMENT_METHODS = list(dict.fromkeys(
+    method.strip() for method in os.getenv("PAYMONGO_PAYMENT_METHODS", "qrph").split(",") if method.strip()
+))
+# Test mode only: simulate PayMongo Hosted Checkout while the merchant account is waitlisted.
+PAYMONGO_SIMULATOR = os.getenv("PAYMONGO_SIMULATOR", "").strip().lower() in {"1", "true"}
+AFFILIATE_URL_CS_U9CKQ = os.getenv("AFFILIATE_URL_CS_U9CKQ", "").strip()
+AFFILIATE_URL_HT220IVFBPH = os.getenv("AFFILIATE_URL_HT220IVFBPH", "").strip()
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "")
 

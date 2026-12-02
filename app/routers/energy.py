@@ -2,8 +2,8 @@
 Appliance and Energy management endpoints
 """
 
-from typing import List, Annotated
-from fastapi import APIRouter, Depends, status
+from typing import List, Annotated, Literal
+from fastapi import APIRouter, Depends, Query, status
 from app.dependencies.auth import get_current_user
 from app.dependencies.services import get_appliance_service
 from app.dependencies.subscription import require_replacement
@@ -39,8 +39,14 @@ def recommend_replacements(
     current_user: Annotated[User, Depends(get_current_user)],
     appliances: Annotated[ApplianceRepository, Depends(get_appliance_repository)],
     users: Annotated[UserRepository, Depends(get_user_repository)],
+    current_capacity: Literal["ac_1hp", "fridge_210l"] | None = None,
+    current_monthly_kwh: Annotated[float | None, Query(gt=0, le=10000)] = None,
+    purchase_cost_php: Annotated[float | None, Query(ge=0, le=10000000)] = None,
 ) -> list[ReplacementRecommendation]:
-    return ReplacementService(appliances, users).recommendations(current_user.id, appliance_id)
+    return ReplacementService(appliances, users).recommendations(
+        current_user.id, appliance_id, current_capacity=current_capacity, current_monthly_kwh=current_monthly_kwh,
+        purchase_cost_php=purchase_cost_php,
+    )
 
 
 @router.get(

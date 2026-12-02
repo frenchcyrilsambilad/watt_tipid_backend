@@ -12,7 +12,7 @@ from app.repositories.user import UserRepository
 from app.schemas.auth import User
 from app.schemas.subscription import (
     DemoAction, DemoActivation, DemoEvent, DemoHistory, DemoPlan, DemoReceipt,
-    PlanCreate, PlanSnapshot, PlanUpdate, SubscriptionState, approved_free_plan,
+    PaymentMode, PlanCreate, PlanSnapshot, PlanUpdate, SubscriptionState, approved_free_plan,
     approved_plan, approved_plans, free_plan,
 )
 from app.utils.ph_time import PH_TIMEZONE
@@ -40,8 +40,23 @@ def active_current(account: dict[str, Any], now: datetime) -> dict[str, Any] | N
     return None
 
 
+def payment_mode() -> PaymentMode | None:
+    if config.PAYMONGO_MODE == "test":
+        return "test"
+    if config.PAYMONGO_MODE == "live":
+        return "live"
+    return None
+
+
+def access_enabled() -> bool:
+    return payment_mode() is not None or config.DEMO_PLAN_LIMITS_ENABLED
+
+
 def effective_plan(account: dict[str, Any], now: datetime) -> DemoPlan:
     """The agreed tier controls access while historical receipts retain their snapshots."""
+    mode = payment_mode()
+    if mode is not None:
+        account = {"current": (account.get("paid") or {}).get(mode)}
     current = active_current(account, now)
     if current:
         plan = approved_plan(current["plan"]["code"])
@@ -69,14 +84,16 @@ class SubscriptionService:
             raise HTTPException(403, "This household account has been suspended")
 
     def plans(self, admin: bool = False) -> list[DemoPlan]:
-        if config.DEMO_PLAN_LIMITS_ENABLED:
+        if payment_mode() is not None:
+            return [plan.model_copy(update={"demo_only": False}) for plan in approved_plans()]
+        if access_enabled():
             return approved_plans()
         return [free_plan(), *[DemoPlan(**p) for p in self.repo.list_plans(not admin)]]
 
     def create_plan(self, actor: User, data: PlanCreate) -> DemoPlan:
         if actor.role != UserRole.ADMIN:
             raise HTTPException(403, "Admin access required")
-        if config.DEMO_PLAN_LIMITS_ENABLED:
+        if access_enabled():
             raise HTTPException(422, "The three approved capstone plans have fixed prices and features")
         if data.code == "free":
             raise HTTPException(422, "The existing Free plan is reserved until final access rules are approved")
@@ -90,7 +107,7 @@ class SubscriptionService:
     def update_plan(self, actor: User, code: str, data: PlanUpdate) -> DemoPlan:
         if actor.role != UserRole.ADMIN:
             raise HTTPException(403, "Admin access required")
-        if config.DEMO_PLAN_LIMITS_ENABLED:
+        if access_enabled():
             raise HTTPException(422, "The three approved capstone plans have fixed prices and features")
         if code == "free":
             raise HTTPException(422, "Current Free access cannot be changed through the demo catalogue")
@@ -109,6 +126,23 @@ class SubscriptionService:
 
     def _state(self, account: dict[str, Any]) -> SubscriptionState:
         now = self.clock()
+        mode = payment_mode()
+        if mode is not None:
+            previous = (account.get("paid") or {}).get(mode)
+            paid = active_current({"current": previous}, now)
+            return SubscriptionState(
+                version=account["version"],
+                status="active" if paid else "expired" if previous else "free",
+                current_plan=PlanSnapshot(**effective_plan(account, now).model_dump()),
+                access_enforced=True, demo_only=False, real_payments_enabled=mode == "live",
+                payment_mode=mode,
+                subscription_id=paid["subscription_id"] if paid else None,
+                period_start=utc(paid["period_start"]) if paid else None,
+                period_end=utc(paid["period_end"]) if paid else None,
+                payment_simulator=mode == "test" and config.PAYMONGO_SIMULATOR and bool(config.JWT_SECRET),
+                message=("Test payments only. No real money is charged."
+                         if mode == "test" else "One month of access per confirmed payment."),
+            )
         current = active_current(account, now)
         if config.DEMO_PLAN_LIMITS_ENABLED:
             plan = effective_plan(account, now)
@@ -153,6 +187,8 @@ class SubscriptionService:
         return DemoReceipt(event=DemoEvent(**event), state=self._state(account), replayed=True)
 
     def _prepare(self, user_id: str, data: DemoAction, kind: str, code: str | None = None) -> tuple[dict[str, Any], DemoReceipt | None]:
+        if payment_mode() is not None:
+            raise self.conflict("Demo plan changes are disabled while PayMongo checkout is enabled")
         self.household(user_id, require_active=True)
         account = self.repo.get_account(user_id)
         replay = self._replay(account, data, kind, code)

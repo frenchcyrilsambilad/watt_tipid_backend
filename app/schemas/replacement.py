@@ -38,3 +38,4 @@ class ReplacementComparison(BaseModel):
 
 class ReplacementRecommendation(ReplacementComparison):
     replacement_wattage_watts: float
+    affiliate_url: str | None = None

@@ -89,8 +89,18 @@ challenges_collection.create_index(
 )
 challenges_collection.create_index([("user_id", 1), ("started_at", -1)])
 
-# Demo-only plan catalogue and atomic account/receipt ledger.
+# Shared plan catalogue, subscription entitlements and demo receipts.
 subscription_plans_collection: Collection = database["subscription_plans"]
 subscription_accounts_collection: Collection = database["subscription_accounts"]
 subscription_plans_collection.create_index("code", unique=True)
 subscription_accounts_collection.create_index("user_id", unique=True)
+
+subscription_checkouts_collection = database["subscription_checkouts"]
+subscription_checkouts_collection.create_index(
+    [("mode", 1), ("user_id", 1)], unique=True, partialFilterExpression={"open": True}
+)
+for field in ("provider_checkout_id", "provider_payment_id"):
+    subscription_checkouts_collection.create_index(
+        field, unique=True, partialFilterExpression={field: {"$type": "string"}}
+    )
+subscription_checkouts_collection.create_index([("mode", 1), ("status", 1), ("paid_at", 1)])

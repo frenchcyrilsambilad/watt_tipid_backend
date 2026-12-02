@@ -1,4 +1,4 @@
-"""Demo-only subscriptions. Money is stored as integer PHP centavos."""
+"""Plan snapshots and subscription state. Money is stored as integer PHP centavos."""
 
 from datetime import datetime
 from typing import Literal
@@ -6,6 +6,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 FeatureKey = Literal["estimates", "bill_scanning", "saved_chats", "savings_tips", "savings_reports", "printable_guide", "replacement_comparison", "challenge"]
+PaymentMode = Literal["test", "live"]
+PaidPlanCode = Literal["standard", "premium"]
 ALL_FEATURES: list[FeatureKey] = ["estimates", "bill_scanning", "saved_chats", "savings_tips", "savings_reports", "printable_guide", "replacement_comparison", "challenge"]
 
 
@@ -43,7 +45,7 @@ class DemoPlan(PlanFields):
     model_config = ConfigDict(extra="ignore")
     code: str
     version: int
-    demo_only: Literal[True] = True
+    demo_only: bool = True
     access_enforced: bool = False
 
 
@@ -68,13 +70,13 @@ _ANALYSIS: list[FeatureKey] = [*_TRACKING, "saved_chats", "savings_reports", "pr
 _APPROVED_PLANS = (
     DemoPlan(code="free", name="Free", version=2, monthly_price_centavos=0,
              appliance_limit=10, included_features=_TRACKING, is_published=True, access_enforced=True,
-             description="Track appliances, save electricity bills and get personalized tips."),
+             description="Track up to 10 appliances, scan bills and see savings tips."),
     DemoPlan(code="standard", name="Standard", version=2, monthly_price_centavos=9900,
              appliance_limit=25, included_features=_ANALYSIS, is_published=True, access_enforced=True,
-             description="Understand your bills with the AI Advisor and printable savings reports."),
+             description="Track up to 25 appliances, compare bills and get personalized help from the AI Advisor."),
     DemoPlan(code="premium", name="Premium", version=2, monthly_price_centavos=19900,
              appliance_limit=50, included_features=ALL_FEATURES, is_published=True, access_enforced=True,
-             description="Compare lower-energy replacements and start a 30-day challenge."),
+             description="Track up to 50 appliances and compare replacements, estimated savings and payback."),
 )
 
 
@@ -121,8 +123,11 @@ class SubscriptionState(BaseModel):
     subscription_id: str | None = None
     period_start: datetime | None = None
     period_end: datetime | None = None
-    demo_only: Literal[True] = True
-    real_payments_enabled: Literal[False] = False
+    demo_only: bool = True
+    real_payments_enabled: bool = False
+    payment_mode: Literal["demo", "test", "live"] = "demo"
+    # Test mode is served by WattTipid's PayMongo checkout simulator, not api.paymongo.com
+    payment_simulator: bool = False
     access_enforced: bool = False
     message: str = "Demonstration only. No money is charged and current feature access is unchanged."
 

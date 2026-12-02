@@ -1,7 +1,9 @@
 """Compare equal usage using the household's saved rate and appliance inputs."""
 
 import re
+from urllib.parse import urlsplit
 from fastapi import HTTPException
+from app.core import config
 from app.constants.replacement_models import REPLACEMENT_MODELS, SOURCE_REVIEWED_ON
 from app.database.models import ApplianceInDB
 from app.repositories.appliance import ApplianceRepository
@@ -20,23 +22,53 @@ class ReplacementService:
         appliance, rate = self._inputs(user_id, appliance_id)
         return self._compare(appliance, rate, data)
 
-    def recommendations(self, user_id: str, appliance_id: str) -> list[ReplacementRecommendation]:
+    def recommendations(
+        self, user_id: str, appliance_id: str, *, current_capacity: str | None = None,
+        current_monthly_kwh: float | None = None, purchase_cost_php: float | None = None,
+    ) -> list[ReplacementRecommendation]:
         appliance, rate = self._inputs(user_id, appliance_id)
         candidates = []
         for model in REPLACEMENT_MODELS:
             if (appliance.category.strip().casefold() != model.category
-                    or not re.search(model.name_pattern, appliance.name, flags=re.IGNORECASE)
-                    or model.watts >= appliance.wattage_watts):
+                    or not re.search(model.name_pattern, appliance.name, flags=re.IGNORECASE)):
+                continue
+            baseline = appliance
+            if model.capacity is not None:
+                hours = appliance.daily_usage_hours
+                if (current_capacity != model.capacity or current_monthly_kwh is None or hours <= 0
+                        or (model.capacity == "fridge_210l" and hours != 24)):
+                    continue
+                # Use measured or label kWh for a comparable 30-day period per unit.
+                baseline = appliance.model_copy(update={"wattage_watts": current_monthly_kwh * 1000 / (30 * hours)})
+            if model.watts >= baseline.wattage_watts:
                 continue
             data = ReplacementInput(
                 replacement_name=model.name, replacement_wattage_watts=model.watts,
                 source_name=model.source, source_url=model.url,
                 source_checked_on=SOURCE_REVIEWED_ON, assumptions=model.fit_note,
+                purchase_cost_php=purchase_cost_php if model.capacity else None,
             )
-            result = self._compare(appliance, rate, data)
+            result = self._compare(baseline, rate, data)
+            if model.capacity is not None:
+                result.assumptions.insert(0, "Current monthly kWh per unit comes from the value you entered for the saved operating hours.")
             if result.monthly_savings_php > 0:
-                candidates.append(ReplacementRecommendation(**result.model_dump(), replacement_wattage_watts=model.watts))
+                link = getattr(config, model.affiliate_setting, "") if model.affiliate_setting else ""
+                candidates.append(ReplacementRecommendation(
+                    **result.model_dump(), replacement_wattage_watts=model.watts, affiliate_url=self._affiliate_url(link),
+                ))
         return candidates
+
+    @staticmethod
+    def _affiliate_url(value: str) -> str | None:
+        if not value or any(char.isspace() for char in value) or "\\" in value:
+            return None
+        try:
+            parsed = urlsplit(value)
+            if parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password:
+                return value
+        except ValueError:
+            pass
+        return None
 
     def _inputs(self, user_id: str, appliance_id: str) -> tuple[ApplianceInDB, float]:
         appliance = self.appliances.get_by_id_and_user(appliance_id, user_id)
