@@ -13,7 +13,7 @@ from app.repositories.checkout import CheckoutRepository
 from app.repositories.subscription import SubscriptionRepository
 from app.repositories.user import UserRepository
 from app.schemas.auth import User
-from app.schemas.checkout import CheckoutRequest, CheckoutResponse, SubscriberReport
+from app.schemas.checkout import CheckoutRequest, CheckoutResponse, SimulatedPaymentRequest, SubscriberReport
 from app.schemas.subscription import PaidPlanCode, PaymentMode
 from app.services.checkout_service import CheckoutService
 from app.services.subscriber_report import subscriber_report
@@ -55,6 +55,23 @@ def get_checkout(order_id: OrderId, actor: Household, service: Service) -> Check
 @router.post("/subscriptions/checkout/{order_id}/cancel", response_model=CheckoutResponse)
 def cancel_checkout(order_id: OrderId, actor: Household, service: Service) -> CheckoutResponse:
     return service.cancel(actor, order_id)
+
+
+@router.post("/subscriptions/checkout/{order_id}/simulate-payment", response_model=CheckoutResponse)
+def simulate_payment(
+    order_id: OrderId, payload: SimulatedPaymentRequest, actor: Household, service: Service,
+) -> CheckoutResponse:
+    """Test mode with PAYMONGO_SIMULATOR only: pay on WattTipid's simulated hosted checkout."""
+    return service.simulate_payment(actor, order_id, payload.card_number)
+
+
+@router.post("/admin/payments/{order_id}/resend-simulated-webhook")
+def resend_simulated_webhook(
+    order_id: OrderId, _admin: Annotated[User, Depends(get_current_admin)], service: Service,
+) -> dict[str, bool]:
+    """Redeliver a simulated payment event; confirmed payments are fulfilled only once."""
+    service.resend_simulated_webhook(order_id)
+    return {"received": True}
 
 
 @router.post("/webhooks/paymongo")

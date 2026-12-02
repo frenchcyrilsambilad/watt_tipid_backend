@@ -17,6 +17,12 @@ class CheckoutRequest(BaseModel):
     request_id: UUID
 
 
+class SimulatedPaymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    card_number: str = Field(min_length=12, max_length=23, pattern=r"^[0-9 -]+$")
+
+
 class CheckoutResponse(BaseModel):
     id: str
     plan: PlanSnapshot

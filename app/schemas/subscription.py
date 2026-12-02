@@ -126,6 +126,8 @@ class SubscriptionState(BaseModel):
     demo_only: bool = True
     real_payments_enabled: bool = False
     payment_mode: Literal["demo", "test", "live"] = "demo"
+    # Test mode is served by WattTipid's PayMongo checkout simulator, not api.paymongo.com
+    payment_simulator: bool = False
     access_enforced: bool = False
     message: str = "Demonstration only. No money is charged and current feature access is unchanged."
 

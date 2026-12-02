@@ -38,6 +38,8 @@ PAYMONGO_RETURN_ORIGIN = os.getenv("PAYMONGO_RETURN_ORIGIN", "").strip().rstrip(
 PAYMONGO_PAYMENT_METHODS = list(dict.fromkeys(
     method.strip() for method in os.getenv("PAYMONGO_PAYMENT_METHODS", "qrph").split(",") if method.strip()
 ))
+# Test mode only: simulate PayMongo Hosted Checkout while the merchant account is waitlisted.
+PAYMONGO_SIMULATOR = os.getenv("PAYMONGO_SIMULATOR", "").strip().lower() in {"1", "true"}
 AFFILIATE_URL_CS_U9CKQ = os.getenv("AFFILIATE_URL_CS_U9CKQ", "").strip()
 AFFILIATE_URL_HT220IVFBPH = os.getenv("AFFILIATE_URL_HT220IVFBPH", "").strip()
 

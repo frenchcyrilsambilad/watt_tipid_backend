@@ -40,3 +40,13 @@ For an air conditioner or refrigerator, collect the capacity and current 30-day 
 ### Backend-only rehearsal
 
 From the backend repository, run `python -m app.scripts.rehearse_paymongo https://your-test-backend.example.com`. On a protected Vercel preview, use `--vercel-auth` with the backend project's local `VERCEL_OIDC_TOKEN`. The script prompts for a test household and a test admin, then opens a fresh checkout only when the household is on Free and the API reports test mode. Copy the checkout URL into the browser and use the published test card. When you return, the script verifies access, matches the ₱199 payment to the admin report, and checks the result of a webhook resend. Use a quiet test window for the before-and-after report totals. You can run this before the new frontend and PDF layout are available.
+
+## PayMongo checkout simulator (while the merchant account is waitlisted)
+
+PayMongo has not yet approved WattTipid's merchant account, so there are no test API keys. For the defense, the backend preview can simulate PayMongo Hosted Checkout:
+
+- Set `PAYMONGO_MODE=test`, `PAYMONGO_SIMULATOR=true` and `PAYMONGO_RETURN_ORIGIN` (the frontend preview origin). `JWT_SECRET` must be set; the simulator derives its webhook signing secret from it. No PayMongo keys are needed.
+- Checkout opens `/plans/test-checkout?checkout=<id>` on the frontend instead of checkout.paymongo.com. The page accepts only the simulator's test cards: `4343 4343 4343 4345` and `5555 4444 4444 4457` pay; `4400 0000 0000 0016` is declined and `5100 0000 0000 0198` has insufficient funds.
+- `POST /subscriptions/checkout/<id>/simulate-payment` records the card result. A successful card produces a `checkout_session.payment.paid` event in PayMongo's format, signed with PayMongo's `Paymongo-Signature` scheme, and passes it through the same verification and idempotent fulfilment as a real webhook. Simulated payments are test-mode records, so they appear under **Test** in the subscriber report and never count as revenue.
+- `POST /admin/payments/<id>/resend-simulated-webhook` redelivers a paid order's event. The report totals and the household's access end date must stay the same.
+- The simulator never runs in live mode. When PayMongo approves the account, set `PAYMONGO_SIMULATOR=false` and add the test keys and webhook secret as described above.

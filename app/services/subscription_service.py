@@ -139,7 +139,8 @@ class SubscriptionService:
                 subscription_id=paid["subscription_id"] if paid else None,
                 period_start=utc(paid["period_start"]) if paid else None,
                 period_end=utc(paid["period_end"]) if paid else None,
-                message=("PayMongo test mode. Payments use test funds."
+                payment_simulator=mode == "test" and config.PAYMONGO_SIMULATOR and bool(config.JWT_SECRET),
+                message=("Test payments only. No real money is charged."
                          if mode == "test" else "One month of access per confirmed payment."),
             )
         current = active_current(account, now)

@@ -61,6 +61,8 @@ class PayMongoGateway:
     def __init__(self, client: httpx.Client | None = None):
         self.client = client
 
+    checkout_url = staticmethod(checkout_url)
+
     def _request(self, mode: PaymentMode, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         secret = config.PAYMONGO_SECRET_KEY
         if not secret.startswith(f"sk_{mode}_"):

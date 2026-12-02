@@ -1,5 +1,6 @@
 """Checkout lifecycle and fulfillment using verified PayMongo events."""
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 from uuid import NAMESPACE_URL, uuid5
@@ -14,7 +15,10 @@ from app.schemas.auth import User
 from app.schemas.checkout import CheckoutRequest, CheckoutResponse
 from app.schemas.subscription import PaymentMode, approved_plan
 from app.services.paymongo import (
-    InvalidWebhook, PayMongoError, PayMongoGateway, checkout_url, return_origin, verified_payment,
+    InvalidWebhook, PayMongoError, PayMongoGateway, return_origin, verified_payment,
+)
+from app.services.payment_simulator import (
+    SIMULATOR_CARDS, SimulatedPayMongoGateway, simulated_payment_event, simulator_enabled, simulator_secret,
 )
 from app.services.subscription_service import active_current, payment_mode, utc
 
@@ -23,12 +27,16 @@ class CheckoutService:
     def __init__(self, repo: CheckoutRepository, gateway: PayMongoGateway | None = None,
                  clock: Callable[[], datetime] | None = None):
         self.repo = repo
-        self.gateway = gateway or PayMongoGateway()
+        if gateway is None:
+            gateway = SimulatedPayMongoGateway(repo.orders) if simulator_enabled() else PayMongoGateway()
+        self.gateway = gateway
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     @staticmethod
     def mode() -> PaymentMode:
         mode = payment_mode()
+        if mode == "test" and simulator_enabled():
+            return mode
         if mode is None or not config.PAYMONGO_WEBHOOK_SECRET or not config.PAYMONGO_SECRET_KEY.startswith(f"sk_{mode}_"):
             raise HTTPException(503, "PayMongo checkout is unavailable")
         return mode
@@ -99,7 +107,7 @@ class CheckoutService:
             return self.response(self.repo.get(order_id) or order)
         try:
             session = self.gateway.create(mode, order_id, order["checkout_attributes"])
-            url = checkout_url(session["attributes"]["checkout_url"], session["id"])
+            url = self.gateway.checkout_url(session["attributes"]["checkout_url"], session["id"])
             self.repo.bind_session(order_id, session["id"], url)
         except PayMongoError as exc:
             if exc.status in (400, 422):
@@ -173,7 +181,8 @@ class CheckoutService:
         mode = self.mode()
         now = utc(self.clock())
         try:
-            payment = verified_payment(raw, signature, config.PAYMONGO_WEBHOOK_SECRET, mode, now)
+            secret = simulator_secret() if simulator_enabled() else config.PAYMONGO_WEBHOOK_SECRET
+            payment = verified_payment(raw, signature, secret, mode, now)
         except InvalidWebhook as exc:
             raise HTTPException(400, str(exc)) from None
         if payment is None:
@@ -187,3 +196,35 @@ class CheckoutService:
             self.repo.confirm(order, payment.checkout_id, payment.payment_id, payment.event_id, payment.paid_at, now)
         except (DuplicateKeyError, ValueError):
             raise HTTPException(409, "PayMongo payment conflicts with an existing checkout") from None
+
+    def simulate_payment(self, actor: User, order_id: str, card_number: str) -> CheckoutResponse:
+        """Pay on the simulated hosted checkout page, then deliver the signed PayMongo-format webhook."""
+        if not simulator_enabled():
+            raise HTTPException(404, "The test payment simulator is off")
+        mode = self.mode()
+        order = self.owned_order(actor, order_id, mode)
+        if order["status"] != "pending":
+            return self.response(order)
+        outcome = SIMULATOR_CARDS.get(re.sub(r"[\s-]", "", card_number))
+        if outcome is None:
+            raise HTTPException(422, "Use one of the listed test cards")
+        result = "paid" if outcome == "paid" else "failed"
+        self.repo.orders.update_one(
+            {"_id": order_id, "status": "pending", "simulated_expired": {"$ne": True}},
+            {"$set": {"simulated_payment": result, "simulated_result": outcome}},
+        )
+        if result == "paid":
+            now = utc(self.clock())
+            raw, signature = simulated_payment_event(self.repo.get(order_id) or order, now, now)
+            self.webhook(raw, signature)
+        return self.get(actor, order_id)
+
+    def resend_simulated_webhook(self, order_id: str) -> None:
+        """Redeliver a paid order's webhook to show that a retry adds no revenue or access."""
+        if not simulator_enabled():
+            raise HTTPException(404, "The test payment simulator is off")
+        order = self.repo.get(order_id)
+        if not order or order["status"] != "succeeded" or order["mode"] != "test":
+            raise HTTPException(404, "Paid test checkout not found")
+        raw, signature = simulated_payment_event(order, order["paid_at"], utc(self.clock()))
+        self.webhook(raw, signature)
