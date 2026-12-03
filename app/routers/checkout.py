@@ -65,7 +65,7 @@ def simulate_payment(
     order_id: OrderId, payload: SimulatedPaymentRequest, actor: Household, service: Service,
 ) -> CheckoutResponse:
     """Test mode with PAYMONGO_SIMULATOR only: pay on WattTipid's simulated hosted checkout."""
-    return service.simulate_payment(actor, order_id, payload.card_number)
+    return service.simulate_payment(actor, order_id, payload.card_number, payload.method, payload.outcome)
 
 
 @router.post("/admin/payments/{order_id}/resend-simulated-webhook")

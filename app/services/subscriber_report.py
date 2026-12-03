@@ -35,6 +35,7 @@ def subscriber_report(
         by_user.setdefault(user_id, []).append(SubscriberPayment(
             checkout_id=order["_id"], provider_payment_id=order["provider_payment_id"],
             plan_code=order["plan"]["code"], amount_centavos=order["amount_centavos"], paid_at=order["paid_at"],
+            payment_method=order.get("payment_method"),
         ))
     profiles = users.subscriber_profiles(list(by_user))
     entitlements = repo.subscriptions.paid_states(list(by_user), mode)

@@ -68,7 +68,8 @@ class CheckoutService:
         except (PayMongoError, ValueError):
             raise HTTPException(503, "Checkout return address is unavailable") from None
         # PayMongo can generate payable QR Ph codes even with a test key.
-        methods = ["card"] if mode == "test" else config.PAYMONGO_PAYMENT_METHODS
+        methods = (["card", "gcash", "paymaya"] if simulator_enabled() else ["card"]) if mode == "test" \
+            else config.PAYMONGO_PAYMENT_METHODS
         if not methods:
             raise HTTPException(503, "No PayMongo payment method is configured")
         order_id = "WT-" + uuid5(NAMESPACE_URL, f"watttipid:{mode}:{actor.id}:{data.request_id}").hex
@@ -197,21 +198,35 @@ class CheckoutService:
         except (DuplicateKeyError, ValueError):
             raise HTTPException(409, "PayMongo payment conflicts with an existing checkout") from None
 
-    def simulate_payment(self, actor: User, order_id: str, card_number: str) -> CheckoutResponse:
-        """Pay on the simulated hosted checkout page, then deliver the signed PayMongo-format webhook."""
+    def simulate_payment(
+        self, actor: User, order_id: str, card_number: str | None = None,
+        method: str = "card", outcome: str | None = None,
+    ) -> CheckoutResponse:
+        """Pay on the simulated hosted checkout page, then deliver the signed PayMongo-format webhook.
+
+        Cards follow the listed test cards. GCash and Maya are authorized or failed on the page,
+        as PayMongo's own test mode does for e-wallets.
+        """
         if not simulator_enabled():
             raise HTTPException(404, "The test payment simulator is off")
         mode = self.mode()
         order = self.owned_order(actor, order_id, mode)
         if order["status"] != "pending":
             return self.response(order)
-        outcome = SIMULATOR_CARDS.get(re.sub(r"[\s-]", "", card_number))
-        if outcome is None:
-            raise HTTPException(422, "Use one of the listed test cards")
+        if method == "card":
+            outcome = SIMULATOR_CARDS.get(re.sub(r"[\s-]", "", card_number or ""))
+            if outcome is None:
+                raise HTTPException(422, "Use one of the listed test cards")
+        elif method in ("gcash", "paymaya"):
+            if outcome not in ("paid", "failed"):
+                raise HTTPException(422, "Choose to authorize or fail the test payment")
+            outcome = "paid" if outcome == "paid" else "wallet_declined"
+        else:
+            raise HTTPException(422, "Choose card, GCash or Maya")
         result = "paid" if outcome == "paid" else "failed"
         self.repo.orders.update_one(
             {"_id": order_id, "status": "pending", "simulated_expired": {"$ne": True}},
-            {"$set": {"simulated_payment": result, "simulated_result": outcome}},
+            {"$set": {"simulated_payment": result, "simulated_result": outcome, "payment_method": method}},
         )
         if result == "paid":
             now = utc(self.clock())

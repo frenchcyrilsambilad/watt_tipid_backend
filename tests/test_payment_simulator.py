@@ -149,3 +149,29 @@ def test_simulator_is_unavailable_when_switched_off(simulator, monkeypatch):
     with pytest.raises(HTTPException) as off:
         service.simulate_payment(household(), "WT-" + "a" * 32, "4343434343434345")
     assert off.value.status_code == 404
+
+
+def test_ewallets_are_authorized_or_failed_and_recorded(simulator):
+    repo = FakeRepo()
+    service = CheckoutService(repo, clock=lambda: NOW)
+    actor = household()
+    pending = start(service, actor)
+    with pytest.raises(HTTPException) as unknown:
+        service.simulate_payment(actor, pending.id, method="grab_pay", outcome="paid")
+    assert unknown.value.status_code == 422
+    failed = service.simulate_payment(actor, pending.id, method="paymaya", outcome="failed")
+    assert failed.status == "failed" and not repo.confirmed
+    paid = service.simulate_payment(actor, pending.id, method="gcash", outcome="paid")
+    assert paid.status == "succeeded" and len(repo.confirmed) == 1
+    assert repo.get(pending.id)["payment_method"] == "gcash"
+
+
+def test_simulated_payment_request_needs_the_right_inputs():
+    from pydantic import ValidationError
+    from app.schemas.checkout import SimulatedPaymentRequest
+    assert SimulatedPaymentRequest(card_number="4343 4343 4343 4345").method == "card"
+    assert SimulatedPaymentRequest(method="gcash", outcome="paid").outcome == "paid"
+    with pytest.raises(ValidationError):
+        SimulatedPaymentRequest(method="gcash")
+    with pytest.raises(ValidationError):
+        SimulatedPaymentRequest(method="card")

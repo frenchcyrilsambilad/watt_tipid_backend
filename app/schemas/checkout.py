@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.subscription import PaidPlanCode, PaymentMode, PlanSnapshot
 
@@ -17,10 +17,24 @@ class CheckoutRequest(BaseModel):
     request_id: UUID
 
 
+SimulatedMethod = Literal["card", "gcash", "paymaya"]
+
+
 class SimulatedPaymentRequest(BaseModel):
+    """A card pays with a listed test card; an e-wallet is authorized or failed, like PayMongo's test page."""
     model_config = ConfigDict(extra="forbid")
 
-    card_number: str = Field(min_length=12, max_length=23, pattern=r"^[0-9 -]+$")
+    method: SimulatedMethod = "card"
+    card_number: str | None = Field(default=None, min_length=12, max_length=23, pattern=r"^[0-9 -]+$")
+    outcome: Literal["paid", "failed"] | None = None
+
+    @model_validator(mode="after")
+    def method_inputs(self) -> "SimulatedPaymentRequest":
+        if self.method == "card" and not self.card_number:
+            raise ValueError("Enter one of the listed test cards")
+        if self.method != "card" and self.outcome is None:
+            raise ValueError("Choose to authorize or fail the test payment")
+        return self
 
 
 class CheckoutResponse(BaseModel):
@@ -41,6 +55,7 @@ class SubscriberPayment(BaseModel):
     plan_code: PaidPlanCode
     amount_centavos: int
     paid_at: datetime
+    payment_method: str | None = None
 
 
 class SubscriberRow(BaseModel):
