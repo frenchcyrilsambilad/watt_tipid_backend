@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.database.mongodb import subscription_checkouts_collection
@@ -13,7 +13,10 @@ from app.repositories.checkout import CheckoutRepository
 from app.repositories.subscription import SubscriptionRepository
 from app.repositories.user import UserRepository
 from app.schemas.auth import User
-from app.schemas.checkout import CheckoutRequest, CheckoutResponse, SimulatedPaymentRequest, SubscriberReport
+from app.schemas.checkout import (
+    CheckoutRequest, CheckoutResponse, CurrentPlan, SimulatedPaymentRequest, SubscriberReport, SubscriptionOverview,
+)
+from app.services.subscription_overview import current_plans, subscription_overview
 from app.schemas.subscription import PaidPlanCode, PaymentMode
 from app.services.checkout_service import CheckoutService
 from app.services.subscriber_report import subscriber_report
@@ -87,6 +90,31 @@ async def paymongo_webhook(
             raise HTTPException(413, "PayMongo webhook is too large")
     await run_in_threadpool(service.webhook, bytes(raw), signature)
     return {"received": True}
+
+
+@router.get("/admin/subscriptions/overview", response_model=SubscriptionOverview)
+def get_subscription_overview(
+    _admin: Annotated[User, Depends(get_current_admin)],
+    repo: Annotated[CheckoutRepository, Depends(get_checkout_repository)],
+    users: Annotated[UserRepository, Depends(get_user_repository)],
+    mode: PaymentMode | None = None,
+) -> SubscriptionOverview:
+    """Households on each plan right now, and confirmed payments this month and in total."""
+    return subscription_overview(repo, users, mode or payment_mode() or "test")
+
+
+@router.get("/admin/subscriptions/current", response_model=list[CurrentPlan])
+def get_current_plans(
+    _admin: Annotated[User, Depends(get_current_admin)],
+    repo: Annotated[CheckoutRepository, Depends(get_checkout_repository)],
+    user_ids: Annotated[str, Query(min_length=1, max_length=4000)],
+    mode: PaymentMode | None = None,
+) -> list[CurrentPlan]:
+    """The plan each listed account is on now, with days left on paid access."""
+    ids = list(dict.fromkeys(item.strip() for item in user_ids.split(",") if item.strip()))
+    if not ids or len(ids) > 100:
+        raise HTTPException(422, "List between 1 and 100 user IDs")
+    return current_plans(repo, mode or payment_mode() or "test", ids)
 
 
 @router.get("/admin/reports/subscribers", response_model=SubscriberReport)

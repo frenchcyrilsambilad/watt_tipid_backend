@@ -56,6 +56,33 @@ class SubscriberRow(BaseModel):
     payments: list[SubscriberPayment]
 
 
+class PaymentTotals(BaseModel):
+    payments: int
+    amount_centavos: int
+    # Only confirmed live payments are revenue; test amounts stay out of it.
+    revenue_centavos: int
+
+
+class SubscriptionOverview(BaseModel):
+    mode: PaymentMode
+    generated_at: datetime
+    households: int
+    by_plan: dict[str, int]
+    paying_subscribers: int
+    expiring_within_7_days: int
+    month_start: date
+    this_month: PaymentTotals
+    all_time: PaymentTotals
+
+
+class CurrentPlan(BaseModel):
+    user_id: str
+    plan_code: str
+    plan_name: str
+    period_end: datetime | None = None
+    days_remaining: int = 0
+
+
 class SubscriberReport(BaseModel):
     title: str = "Subscriber payments"
     generated_at: datetime
