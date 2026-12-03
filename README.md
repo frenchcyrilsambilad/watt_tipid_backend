@@ -6,7 +6,7 @@ WattTipid Backend is an asynchronous REST API built with FastAPI that powers the
 
 ## Overview
 
-The backend handles core energy calculations, appliance tracking, user settings, JWT authentication with HTTP-only cookies, registration/email verification via SMTP, Redis caching & rate limiting, asynchronous AI background analysis sessions, and Server-Sent Events (SSE) streaming for an interactive LangChain AI agent (`Gorlock`).
+The backend handles core energy calculations, appliance tracking, user settings, JWT authentication with HTTP-only cookies, registration/email verification via SMTP, Redis caching & rate limiting, asynchronous AI background analysis sessions, and Server-Sent Events (SSE) streaming for an interactive LangChain AI agent (`WattBot`).
 
 ---
 
@@ -105,7 +105,7 @@ watt_tipid_backend/
 - **Async Execution**: Non-blocking dispatch via FastAPI `BackgroundTasks`.
 - **Email Workflows**: Registration verification OTP, email change verification, and contact inquiry submissions.
 
-### 4. AI & Agent Architecture (`Gorlock`)
+### 4. AI & Agent Architecture (`WattBot`)
 - **LLM Engine**: Powered by LangChain (`langchain-google-genai`) with Google Gemini.
 - **User-Scoped Tools**:
   - `get_user_appliances`: Retrieves active household inventory.

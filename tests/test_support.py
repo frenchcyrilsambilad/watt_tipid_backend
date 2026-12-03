@@ -127,14 +127,14 @@ def test_submit_feedback_creates_open_ticket():
     """Feedback is stored for this household with a rating and an opening history entry"""
     response = client.post(
         "/support/feedback",
-        json={"topic": "ai", "rating": 4, "message": "  Gorlock's tips helped us cut our aircon use. "},
+        json={"topic": "ai", "rating": 4, "message": "  WattBot's tips helped us cut our aircon use. "},
     )
 
     assert response.status_code == 201
     data = response.json()
     assert data["status"] == "open"
     assert data["subject"] == "4-star feedback about AI advisor and tips"
-    assert data["message"] == "Gorlock's tips helped us cut our aircon use."
+    assert data["message"] == "WattBot's tips helped us cut our aircon use."
     stored = mock_ticket_repo.create.call_args.args[0]
     assert stored.user_id == household_user.id
     assert stored.user_email == household_user.email
