@@ -19,7 +19,16 @@ def serialize_appliance_snapshot(appliance: ApplianceInDB) -> Tuple[Any, ...]:
         bool(appliance.is_active),
     )
     # Preserve previously stored versions for all legacy/single-unit records.
-    return snapshot if appliance.quantity == 1 else snapshot + (appliance.quantity,)
+    if appliance.quantity != 1:
+        snapshot += (appliance.quantity,)
+    # Same for duty cycle and days per week: only non-default values change the version.
+    duty = getattr(appliance, "duty_cycle_percent", 100)
+    days = getattr(appliance, "days_per_week", 7)
+    if duty != 100:
+        snapshot += (f"duty{duty}",)
+    if days != 7:
+        snapshot += (f"days{days}",)
+    return snapshot
 
 
 def generate_household_snapshot_version(appliances: List[ApplianceInDB]) -> str:

@@ -79,7 +79,8 @@ class ReportRepository:
         """Current appliance records, including unit quantity when stored"""
         cursor = self.appliances.find(
             {"user_id": {"$in": user_ids}, "is_active": True},
-            {"_id": 0, "user_id": 1, "category": 1, "wattage_watts": 1, "daily_usage_hours": 1, "quantity": 1},
+            {"_id": 0, "user_id": 1, "category": 1, "wattage_watts": 1, "daily_usage_hours": 1, "quantity": 1,
+             "duty_cycle_percent": 1, "days_per_week": 1},
         )
         return list(cursor)
 

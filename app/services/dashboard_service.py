@@ -15,7 +15,7 @@ from app.schemas.energy import (
     ApplianceResponse,
 )
 from app.utils.energy_calc import (
-    calculate_appliance_kwh,
+    appliance_monthly_kwh,
     calculate_saving_score,
     map_score_status,
     calculate_category_shares,
@@ -61,11 +61,11 @@ class DashboardService:
                 wattage_watts=app.wattage_watts,
                 daily_usage_hours=app.daily_usage_hours,
                 quantity=app.quantity,
+                duty_cycle_percent=app.duty_cycle_percent,
+                days_per_week=app.days_per_week,
                 icon=app.icon,
                 is_active=app.is_active,
-                monthly_kwh=calculate_appliance_kwh(
-                    app.wattage_watts, app.daily_usage_hours, app.quantity
-                ),
+                monthly_kwh=appliance_monthly_kwh(app),
                 created_at=app.created_at,
                 updated_at=app.updated_at,
             )

@@ -14,7 +14,7 @@ from app.repositories.subscription import SubscriptionRepository
 from app.database.models import ApplianceInDB, ApplianceAnalysisStatus
 from app.schemas.energy import ApplianceCreate, ApplianceUpdate, ApplianceResponse
 from app.services.subscription_service import access_enabled, effective_plan
-from app.utils.energy_calc import calculate_appliance_kwh
+from app.utils.energy_calc import appliance_monthly_kwh
 from app.utils.household_snapshot import serialize_appliance_snapshot
 
 logger = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ class ApplianceService:
         appliances = self.appliance_repo.get_user_appliances(user_id)
         result = []
         for app in appliances:
-            kwh = calculate_appliance_kwh(app.wattage_watts, app.daily_usage_hours, app.quantity)
+            kwh = appliance_monthly_kwh(app)
             result.append(ApplianceResponse(**app.model_dump(), monthly_kwh=kwh))
         return result
 
@@ -64,6 +64,8 @@ class ApplianceService:
             wattage_watts=data.wattage_watts,
             daily_usage_hours=data.daily_usage_hours,
             quantity=data.quantity,
+            duty_cycle_percent=data.duty_cycle_percent,
+            days_per_week=data.days_per_week,
             icon=data.icon,
             is_active=True,
             analysis_status=ApplianceAnalysisStatus.NOT_ANALYZED,
@@ -88,7 +90,7 @@ class ApplianceService:
             self.appliance_repo.create_appliance(app)
         logger.info("Created appliance '%s' (id: %s)", data.name, app_id)
 
-        kwh = calculate_appliance_kwh(app.wattage_watts, app.daily_usage_hours, app.quantity)
+        kwh = appliance_monthly_kwh(app)
         return ApplianceResponse(**app.model_dump(), monthly_kwh=kwh)
 
     def update_appliance(
@@ -133,7 +135,7 @@ class ApplianceService:
 
         logger.info("Updated appliance '%s' (id: %s)", updated.name, updated.id)
 
-        kwh = calculate_appliance_kwh(updated.wattage_watts, updated.daily_usage_hours, updated.quantity)
+        kwh = appliance_monthly_kwh(updated)
         return ApplianceResponse(**updated.model_dump(), monthly_kwh=kwh)
 
     def delete_appliance(self, user_id: str, appliance_id: str) -> None:

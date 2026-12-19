@@ -23,7 +23,7 @@ from app.schemas.report import (
     ReportTypeInfo,
     ReportValue,
 )
-from app.utils.energy_calc import calculate_appliance_kwh
+from app.utils.energy_calc import appliance_monthly_kwh
 from app.utils.ph_time import next_month, ph_month_start, to_ph_month
 from app.schemas.subscription import free_plan
 from app.services.subscription_service import active_current, effective_plan, utc
@@ -230,12 +230,7 @@ class ReportService:
             by_category[category if category in APPLIANCE_CATEGORIES else "Other"].append(appliance)
 
         def kwh(items: Records) -> float:
-            return fsum(
-                calculate_appliance_kwh(
-                    float(a["wattage_watts"]), float(a["daily_usage_hours"]), a.get("quantity", 1)
-                )
-                for a in items
-            )
+            return fsum(appliance_monthly_kwh(a) for a in items)
 
         grand_kwh = kwh(appliances)
         rows: Rows = []

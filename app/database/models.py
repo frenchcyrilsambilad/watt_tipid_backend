@@ -142,6 +142,14 @@ class ApplianceInDB(BaseModel):
         default=1, gt=0, strict=True,
         description="Number of identical units; missing legacy values mean one unit",
     )
+    duty_cycle_percent: int = Field(
+        default=100, ge=1, le=100,
+        description="Share of on-hours drawing rated watts (compressor cycling); missing legacy values mean 100",
+    )
+    days_per_week: int = Field(
+        default=7, ge=1, le=7,
+        description="Days per week the appliance is used; missing legacy values mean every day",
+    )
     icon: Optional[str] = Field(
         default="plug",
         deprecated=True,

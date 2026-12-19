@@ -59,7 +59,7 @@ from app.utils.household_snapshot import (
     generate_household_snapshot_version,
     format_cooldown_time_remaining,
 )
-from app.utils.energy_calc import calculate_appliance_kwh
+from app.utils.energy_calc import appliance_monthly_kwh
 
 logger = logging.getLogger(__name__)
 ANALYSIS_TIMEOUT_SECONDS = 120
@@ -486,11 +486,13 @@ class SavingTipService:
         """Generate structured LLM prompt listing active appliances and electricity rate."""
         appliance_lines = []
         for app in context.active_appliances:
-            monthly_kwh = calculate_appliance_kwh(app.wattage_watts, app.daily_usage_hours, app.quantity)
+            monthly_kwh = appliance_monthly_kwh(app)
             appliance_lines.append(
                 f"- Appliance ID: {app.id} | Name: {app.name} | Category: {app.category} | "
                 f"Wattage per unit: {app.wattage_watts}W | Quantity: {app.quantity} "
                 f"| Daily Usage: {app.daily_usage_hours} hrs/day | "
+                f"Runs at rated watts: {app.duty_cycle_percent}% of on-time | "
+                f"Days used: {app.days_per_week}/week | "
                 f"Monthly Consumption: {monthly_kwh:.1f} kWh/month"
             )
 
@@ -611,9 +613,7 @@ class SavingTipService:
         ):
             return []
 
-        target_monthly_kwh = calculate_appliance_kwh(
-            target_app.wattage_watts, target_app.daily_usage_hours, target_app.quantity
-        )
+        target_monthly_kwh = appliance_monthly_kwh(target_app)
 
         tips: List[SavingTipInDB] = []
         kinds: set[TipType] = set()
@@ -711,7 +711,8 @@ class SavingTipService:
         # Round money only once, at the cent boundary, without binary-float
         # drift turning a PHP 0.675 result into PHP 0.67.
         exact_savings = (Decimal(str(target_app.wattage_watts)) / 1000 * target_app.quantity
-                         * Decimal(str(clamped_reduction)) * 30 * Decimal(str(electricity_rate)))
+                         * Decimal(str(clamped_reduction)) * 30 * Decimal(str(electricity_rate))
+                         * Decimal(target_app.duty_cycle_percent) / 100 * Decimal(target_app.days_per_week) / 7)
         savings = float(exact_savings.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
         estimated_monthly_savings = max(0.0, savings)
 

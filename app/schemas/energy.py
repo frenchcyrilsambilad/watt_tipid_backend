@@ -27,6 +27,13 @@ class ApplianceCreate(BaseModel):
     quantity: int = Field(
         default=1, gt=0, strict=True, description="Positive whole number of identical units"
     )
+    duty_cycle_percent: int = Field(
+        default=100, ge=1, le=100,
+        description="Percent of the on-hours the appliance draws its rated watts (e.g. ~40 for a refrigerator)",
+    )
+    days_per_week: int = Field(
+        default=7, ge=1, le=7, description="Days per week the appliance is used"
+    )
     icon: Optional[str] = Field(
         "plug",
         deprecated=True,
@@ -54,6 +61,13 @@ class ApplianceUpdate(BaseModel):
     quantity: Optional[int] = Field(
         default=None, gt=0, strict=True,
         description="Positive whole number of units; omit to keep the saved value",
+    )
+    duty_cycle_percent: Optional[int] = Field(
+        default=None, ge=1, le=100,
+        description="Percent of on-hours at rated watts; omit to keep the saved value",
+    )
+    days_per_week: Optional[int] = Field(
+        default=None, ge=1, le=7, description="Days used per week; omit to keep the saved value"
     )
 
     @field_validator("quantity", mode="before")

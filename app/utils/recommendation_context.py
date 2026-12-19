@@ -8,7 +8,7 @@ from decimal import Decimal
 from app.core.config import DEFAULT_RATE
 from app.database.models import ApplianceInDB, BillInDB
 from app.schemas.recommendation_basis import RecommendationBasis, RecommendationBillBasis
-from app.utils.energy_calc import calculate_appliance_kwh
+from app.utils.energy_calc import appliance_monthly_kwh
 from app.utils.household_snapshot import generate_household_snapshot_version
 from app.utils.bill_period import bill_period_days
 
@@ -45,7 +45,7 @@ def build_basis(appliances: list[ApplianceInDB], rate: float | None,
     for bill in sorted(bills, key=lambda b: (b.billing_period_end, b.id), reverse=True):
         if bill.billing_period_end <= today and (selected := bill_basis(bill)) is not None:
             break
-    total_kwh = sum(calculate_appliance_kwh(a.wattage_watts, a.daily_usage_hours, a.quantity) for a in active)
+    total_kwh = sum(appliance_monthly_kwh(a) for a in active)
     return RecommendationBasis(
         electricity_rate_php_kwh=chosen_rate,
         rate_source="household_settings" if valid_rate else "default",

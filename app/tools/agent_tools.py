@@ -153,6 +153,8 @@ def create_add_user_appliance_tool(
         wattage_watts: float,
         daily_usage_hours: float,
         quantity: Annotated[int, Field(strict=True, gt=0)] = 1,
+        duty_cycle_percent: Annotated[int, Field(ge=1, le=100)] = 100,
+        days_per_week: Annotated[int, Field(ge=1, le=7)] = 7,
     ) -> AgentToolResult[ApplianceResponse]:
         """
         Register a new appliance for the authenticated user.
@@ -163,6 +165,9 @@ def create_add_user_appliance_tool(
         - wattage_watts: Power rating in watts (must be > 0)
         - daily_usage_hours: Average hours used per day (must be > 0 and <= 24)
         - quantity: Positive whole number of identical units (defaults to 1)
+        - duty_cycle_percent: Percent of on-hours drawing rated watts (defaults to 100).
+          Compressor appliances cycle: refrigerators are often ~40, aircons ~60-85.
+        - days_per_week: Days per week the appliance is used, 1-7 (defaults to 7)
         """
         try:
             payload = ApplianceCreate(
@@ -171,6 +176,8 @@ def create_add_user_appliance_tool(
                 wattage_watts=wattage_watts,
                 daily_usage_hours=daily_usage_hours,
                 quantity=quantity,
+                duty_cycle_percent=duty_cycle_percent,
+                days_per_week=days_per_week,
                 icon="plug",
             )
             created = appliance_service.create_appliance(user_id, payload)
@@ -207,11 +214,14 @@ def create_update_user_appliance_tool(
         daily_usage_hours: float | None = None,
         is_active: bool | None = None,
         quantity: Annotated[int, Field(strict=True, gt=0)] | None = None,
+        duty_cycle_percent: Annotated[int, Field(ge=1, le=100)] | None = None,
+        days_per_week: Annotated[int, Field(ge=1, le=7)] | None = None,
     ) -> AgentToolResult[ApplianceResponse]:
         """
         Update an existing appliance for the authenticated user.
         Requires appliance_id (UUID string).
-        Optional fields: name, category, wattage_watts, daily_usage_hours, is_active, quantity.
+        Optional fields: name, category, wattage_watts, daily_usage_hours, is_active, quantity,
+        duty_cycle_percent (1-100, share of on-hours at rated watts), days_per_week (1-7).
         Quantity is a positive whole number; omit it to preserve the saved count.
         """
         try:
@@ -223,6 +233,8 @@ def create_update_user_appliance_tool(
                 icon=None,
                 is_active=is_active,
                 **({"quantity": quantity} if quantity is not None else {}),
+                duty_cycle_percent=duty_cycle_percent,
+                days_per_week=days_per_week,
             )
             updated = appliance_service.update_appliance(user_id, appliance_id, payload)
             return AgentToolResult[ApplianceResponse](

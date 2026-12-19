@@ -10,7 +10,7 @@ from app.repositories.appliance import ApplianceRepository
 from app.repositories.user import UserRepository
 from app.schemas.replacement import ReplacementComparison, ReplacementInput, ReplacementRecommendation
 from app.schemas.reference_source import ReferenceSource
-from app.utils.energy_calc import calculate_appliance_kwh
+from app.utils.energy_calc import calculate_appliance_kwh, usage_factor
 
 
 class ReplacementService:
@@ -39,7 +39,11 @@ class ReplacementService:
                         or (model.capacity == "fridge_210l" and hours != 24)):
                     continue
                 # Use measured or label kWh for a comparable 30-day period per unit.
-                baseline = appliance.model_copy(update={"wattage_watts": current_monthly_kwh * 1000 / (30 * hours)})
+                # Label/measured kWh already includes compressor cycling and is a daily figure.
+                baseline = appliance.model_copy(update={
+                    "wattage_watts": current_monthly_kwh * 1000 / (30 * hours),
+                    "duty_cycle_percent": 100, "days_per_week": 7,
+                })
             if model.watts >= baseline.wattage_watts:
                 continue
             data = ReplacementInput(
@@ -83,8 +87,11 @@ class ReplacementService:
     def _compare(appliance: ApplianceInDB, rate: float, data: ReplacementInput) -> ReplacementComparison:
         if not data.replacement_name.strip():
             raise HTTPException(422, "Enter the replacement model or scenario name")
-        current = calculate_appliance_kwh(appliance.wattage_watts, appliance.daily_usage_hours, appliance.quantity)
-        replacement = calculate_appliance_kwh(data.replacement_wattage_watts, appliance.daily_usage_hours, appliance.quantity)
+        duty, days = appliance.duty_cycle_percent, appliance.days_per_week
+        current = calculate_appliance_kwh(appliance.wattage_watts, appliance.daily_usage_hours, appliance.quantity,
+                                          duty_cycle_percent=duty, days_per_week=days)
+        replacement = calculate_appliance_kwh(data.replacement_wattage_watts, appliance.daily_usage_hours, appliance.quantity,
+                                              duty_cycle_percent=duty, days_per_week=days)
         savings = (current - replacement) * rate
         cost = data.purchase_cost_php
         return ReplacementComparison(
@@ -102,6 +109,8 @@ class ReplacementService:
             source=ReferenceSource(**data.model_dump()),
             assumptions=[
                 "Same daily operating hours, unit quantity and household rate for both appliances; 30 days per month.",
+                *([f"Both use your saved running share: {duty}% of on-time at rated watts, {days} day(s) a week."]
+                  if usage_factor(duty, days) < 1 else []),
                 "Use comparable average operating watts. Nameplate maximum power is not measured average consumption.",
                 "Refrigerators cycle and inverter air conditioners vary their power. Confirm with a model-specific energy label or meter.",
                 "Age is context only: no automatic deterioration or inverter saving percentage is assumed.",

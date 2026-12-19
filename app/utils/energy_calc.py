@@ -21,6 +21,22 @@ from app.schemas.energy import ApplianceResponse
 # TODO: move to config.py
 SCORE_DECAY_RATE = 0.00154
 DEFAULT_ESTIMATION_DAYS = 30
+# Share of the "on" hours that the appliance actually draws its rated watts.
+# Compressor appliances (refrigerators, aircons) cycle on and off, so they use
+# less than rated watts x hours. 100 means "runs at full power the whole time".
+DEFAULT_DUTY_CYCLE_PERCENT = 100
+# Days per week the appliance is used. 7 means every day.
+DEFAULT_DAYS_PER_WEEK = 7
+
+
+def usage_factor(
+    duty_cycle_percent: float | None = DEFAULT_DUTY_CYCLE_PERCENT,
+    days_per_week: float | None = DEFAULT_DAYS_PER_WEEK,
+) -> float:
+    """Fraction of rated energy actually used: duty cycle x share of days used."""
+    duty = DEFAULT_DUTY_CYCLE_PERCENT if duty_cycle_percent is None else duty_cycle_percent
+    days = DEFAULT_DAYS_PER_WEEK if days_per_week is None else days_per_week
+    return (duty / 100.0) * (days / 7.0)
 
 
 def calculate_appliance_kwh(
@@ -28,14 +44,33 @@ def calculate_appliance_kwh(
     daily_usage_hours: float,
     quantity: int = 1,
     usage_days: float = DEFAULT_ESTIMATION_DAYS,
+    duty_cycle_percent: float | None = DEFAULT_DUTY_CYCLE_PERCENT,
+    days_per_week: float | None = DEFAULT_DAYS_PER_WEEK,
 ) -> float:
     """
     Calculate the monthly kWh of an appliance with full precision.
-    Formula: watts / 1000 * quantity * hours per unit per day * usage days.
+    Formula: watts / 1000 * quantity * hours per unit per day * usage days
+             * duty cycle % / 100 * days used per week / 7.
     Monthly projections assume 30 days; callers can calculate another period.
+    The defaults (100% duty cycle, 7 days a week) give the plain rated estimate.
     Keep full precision until the response/display boundary.
     """
-    return (wattage_watts * daily_usage_hours * quantity * usage_days) / 1000.0
+    return (
+        wattage_watts * daily_usage_hours * quantity * usage_days
+        * usage_factor(duty_cycle_percent, days_per_week)
+    ) / 1000.0
+
+
+def appliance_monthly_kwh(appliance: Any) -> float:
+    """Monthly kWh for an appliance model or a raw Mongo document (dict)."""
+    get = appliance.get if isinstance(appliance, dict) else (lambda k, d=None: getattr(appliance, k, d))
+    return calculate_appliance_kwh(
+        float(get("wattage_watts")),
+        float(get("daily_usage_hours")),
+        get("quantity", 1) or 1,
+        duty_cycle_percent=get("duty_cycle_percent", DEFAULT_DUTY_CYCLE_PERCENT),
+        days_per_week=get("days_per_week", DEFAULT_DAYS_PER_WEEK),
+    )
 
 
 def calculate_saving_score(total_kwh: float) -> float:
@@ -73,9 +108,7 @@ def calculate_category_shares(
     total_kwh = 0.0
 
     for app in appliances:
-        wattage = app.wattage_watts
-        usage = app.daily_usage_hours
-        kwh = calculate_appliance_kwh(wattage, usage, app.quantity)
+        kwh = appliance_monthly_kwh(app)
         category = app.category
 
         shares[category] = shares.get(category, 0.0) + kwh
